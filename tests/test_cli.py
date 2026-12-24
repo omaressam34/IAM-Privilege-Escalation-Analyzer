@@ -68,6 +68,7 @@ def test_list_rules(capsys):
     out = capsys.readouterr().out
     assert "PE-PASSROLE-LAMBDA" in out
     assert "PE-ASSUME-ROLE" in out
+    assert "PE-CREATE-POLICY-VERSION" in out
 
 
 def test_missing_file_returns_error(capsys):
@@ -117,3 +118,15 @@ def test_trust_fail_on_external_exit_code(capsys):
 def test_trust_missing_file_returns_error(capsys):
     assert main(["trust", "does-not-exist.json"]) == 1
     assert "error:" in capsys.readouterr().err
+
+
+CREATE_POLICY_VERSION_CHAIN = str(CORPUS_DIR / "027-create-policy-version-role-chain" / "scenario.json")
+
+
+def test_create_policy_version_text_output(capsys):
+    assert main(["analyze", CREATE_POLICY_VERSION_CHAIN, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 2 confirmed, 0 unconfirmed" in out
+    assert "role:ops-role -> admin-equivalent" in out
+    assert "path: user:kate -> role:ops-role -> admin-equivalent" in out
+    assert "PE-CREATE-POLICY-VERSION" in out

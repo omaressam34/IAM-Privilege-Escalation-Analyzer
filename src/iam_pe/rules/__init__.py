@@ -6,9 +6,10 @@ from ..graph import RuleResult
 from ..models import Account
 from .assume_role import AssumeRoleRule
 from .base import Rule
+from .create_policy_version import CreatePolicyVersionRule
 from .passrole_lambda import PassRoleLambdaRule
 
-RULES: tuple[Rule, ...] = (PassRoleLambdaRule(), AssumeRoleRule())
+RULES: tuple[Rule, ...] = (PassRoleLambdaRule(), AssumeRoleRule(), CreatePolicyVersionRule())
 
 
 def run_rules(account: Account) -> RuleResult:

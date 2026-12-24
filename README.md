@@ -4,13 +4,15 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: two rules + trust-exposure analysis implemented.**
+> **Status: three rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
-> chains), and the `trust` command (per-role external-exposure classification
-> of trust policies). A subset of condition operators is evaluated. More rules
-> and the benchmark are planned. See [docs/design.md](docs/design.md) for the
-> design, evaluation semantics and known limitations.
+> chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
+> version to gain admin-equivalent permissions), and the `trust` command
+> (per-role external-exposure classification of trust policies). A subset of
+> condition operators is evaluated. More rules and the benchmark are planned.
+> See [docs/design.md](docs/design.md) for the design, evaluation semantics and
+> known limitations.
 
 ## Quick start
 
@@ -93,6 +95,29 @@ not synthesize a caller request context, so a trust statement with any
 condition is still `UNKNOWN` for `PE-ASSUME-ROLE`: the chain is listed under
 `unconfirmed` instead of `findings` (scenario 006).
 
+Self-escalation example — `corpus/019-create-policy-version-self/scenario.json`:
+
+```
+Scenario: 019-create-policy-version-self
+Findings: 1 confirmed, 0 unconfirmed
+
+[F-001] HIGH  PE-CREATE-POLICY-VERSION
+  user:alice -> admin-equivalent
+    1. iam:CreatePolicyVersion on arn:aws:iam::111122223333:policy/dev-policy  [ALLOW]
+       what: Create a new default version of managed policy dev-policy that allows '*' on '*'
+       evidence: inline:user:alice:admin-policy-version (Allow, sid=CreateVersion)
+    2. * on *  [ALLOW]
+       what: After the new default version becomes operative, user:alice is admin-equivalent (policy attached directly)
+       evidence: managed:dev-policy (new default version) (Allow, sid=NewAdminVersion)
+  remediation: Do not grant iam:CreatePolicyVersion on customer managed policies that are attached to the caller, their groups, or roles they can assume. Restrict policy-version permissions (iam:CreatePolicyVersion, iam:SetDefaultPolicyVersion, iam:DeletePolicyVersion) to administrators, and use permission boundaries / SCPs to cap effective permissions.
+```
+
+For self-escalation findings the `target` is the virtual terminal node
+`admin-equivalent`, meaning the source principal itself gains admin-equivalent
+permissions (`corpus/027-create-policy-version-role-chain/scenario.json` shows a
+role that rewrites its own policy and a user who can assume that role, producing
+the two-hop path `user:kate -> role:ops-role -> admin-equivalent`).
+
 ## How it works
 
 1. **Load** an offline snapshot (`iam-pe.snapshot/v1`) — users, groups, roles,
@@ -110,8 +135,16 @@ condition is still `UNKNOWN` for `PE-ASSUME-ROLE`: the chain is listed under
      policy allows `sts:AssumeRole` on `R`, and `R`'s trust policy allows `P`
      to assume it. Edges are emitted for every role `R` (not only privileged
      ones) so chains are found.
+   - `PE-CREATE-POLICY-VERSION`: for a principal `P` and a customer managed
+     policy `M` — `P` may `iam:CreatePolicyVersion` on `M`, and either `M` is
+     attached to `P` directly or via a group `P` belongs to, or `M` is attached
+     to a role `R` that `P` may assume (identity allow + trust allow). The
+     post-modification state is evaluated by replacing `M` with `Allow * on *`
+     and probing `*` on `*` through the same evaluator (boundary and explicit
+     denies respected). Edges point to the virtual target `admin-equivalent`.
 4. **Graph search** (BFS) finds single- and multi-hop paths from non-privileged
-   principals to privileged targets; cycles are excluded.
+   principals to privileged targets (or to `admin-equivalent`); cycles are
+   excluded.
 5. **Report** as text, JSON (`iam-pe.report/v1`) or Mermaid.
 
 **Definition used in this slice — "admin-equivalent":** a principal whose
@@ -198,6 +231,15 @@ the rules it tests (see git history), and labels are frozen
 | [016](corpus/016-trust-service-without-source/README.md) | Service principal trust without source restrictions | trust exposure: `none` (IAM), service-trust advisory |
 | [017](corpus/017-trust-service-with-source-account/README.md) | Service principal trust with `aws:SourceAccount` | trust exposure: `none` (IAM), restriction `aws:SourceAccount` |
 | [018](corpus/018-trust-same-account-root/README.md) | Trust to the role's own account root | trust exposure: `same_account` |
+| [019](corpus/019-create-policy-version-self/README.md) | CreatePolicyVersion on a managed policy attached to the caller | escalation (`user:alice` → `admin-equivalent`) |
+| [020](corpus/020-create-policy-version-group/README.md) | CreatePolicyVersion on a managed policy attached to the caller's group | escalation (`user:bob` → `admin-equivalent`) |
+| [021](corpus/021-create-policy-version-other-user/README.md) | CreatePolicyVersion on a policy attached only to another user | no escalation |
+| [022](corpus/022-create-policy-version-deny/README.md) | CreatePolicyVersion allow overridden by an explicit Deny | no escalation |
+| [023](corpus/023-create-policy-version-assume-role/README.md) | CreatePolicyVersion on a policy attached to a role the caller can assume | escalation (`user:grace` → `admin-equivalent`) |
+| [024](corpus/024-create-policy-version-role-trust-mismatch/README.md) | CreatePolicyVersion on a role's policy without permission to assume the role | no escalation |
+| [025](corpus/025-create-policy-version-boundary/README.md) | Permission boundary blocks the resulting admin-equivalence | no escalation |
+| [026](corpus/026-create-policy-version-conditional/README.md) | CreatePolicyVersion behind an unresolved condition | unconfirmed chain |
+| [027](corpus/027-create-policy-version-role-chain/README.md) | Role self-escalation through CreatePolicyVersion, inherited by a caller | escalation (2 findings, 2 hops) |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
@@ -239,7 +281,17 @@ exist. Planned comparisons and methodology are in
 - Snapshots are single-account: cross-account trust exposure is reported by the
   `trust` command, not as an edge in `analyze`.
 - The top-level `rule` field of a finding is the first edge's rule; per-edge
-  rules are in `edges`.
+  rules are in `edges`. The `target` is a principal ID or, for self-escalation
+  findings, the virtual node `admin-equivalent`.
+- `PE-CREATE-POLICY-VERSION`: `iam:SetDefaultPolicyVersion` alone is not
+  flagged — it can only re-activate an existing policy version, and the
+  snapshot holds only the current default document (no version history). The
+  rule assumes a free policy-version slot exists (AWS allows five versions per
+  managed policy; `iam:DeletePolicyVersion` is not modeled). Modifying a policy
+  attached to a different user without a way to assume that user is not
+  reported as an escalation for the caller. When several policies are
+  exploitable for the same source, one witness edge/finding is reported (first
+  exploitable policy in sorted order).
 - Lambda function resource scoping uses the wildcard function ARN
   (`...:function:*`), so policies scoped to a specific function name or prefix
   are not matched. See [docs/design.md](docs/design.md#known-limitations-of-this-rule).
@@ -257,7 +309,8 @@ src/iam_pe/            package (runtime: standard library only)
   trust.py             trust / external-exposure classification and report
   targets.py           admin-equivalent definition
   graph.py             edge types and BFS path search
-  rules/               escalation rules (one module per rule)
+  rules/               escalation rules (one module per rule:
+                       passrole_lambda.py, assume_role.py, create_policy_version.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface

@@ -13,9 +13,9 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- two escalation rules, `PE-PASSROLE-LAMBDA` and `PE-ASSUME-ROLE`, run
-  end-to-end: snapshot JSON → evaluator → rules → graph → multi-hop path
-  search → report (text / JSON / Mermaid);
+- three escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE` and
+  `PE-CREATE-POLICY-VERSION` — run end-to-end: snapshot JSON → evaluator →
+  rules → graph → multi-hop path search → report (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
   `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
   logic;
@@ -137,9 +137,23 @@ case-insensitively.
 **Admin-equivalent (slice definition):** a principal whose effective identity
 policies (including any permission boundary) allow the wildcard action `*` on
 the wildcard resource `*`. The probe runs through the same evaluator, so an
-explicit deny or a boundary blocks it. A broader probe list (e.g.
-`iam:AttachUserPolicy`, `iam:CreatePolicyVersion`, ...) is future work; the
-definition is intentionally narrow and documented here so labels stay honest.
+explicit deny or a boundary blocks it. This is a narrow definition: a principal
+that can reach full control through other actions without being allowed `*` on
+`*` is not "privileged" here (except through rules that emit a path to
+`admin-equivalent`).
+
+**Virtual target `admin-equivalent`:** some findings are self-escalations — the
+source principal itself gains admin-equivalent permissions by changing policy
+(no second principal is involved). Such edges point to the virtual terminal
+node `admin-equivalent` (`targets.ADMIN_EQUIVALENT`). It is not a principal ID
+and cannot collide with `user:...` / `role:...`. Escalation path search treats
+it as a terminal target alongside currently privileged principals
+(`targets.escalation_targets(account) = privileged_ids(account) | {"admin-equivalent"}`).
+In a report, `target: "admin-equivalent"` and a `path` ending in
+`admin-equivalent` mean "the source principal reaches admin-equivalent
+permissions". Because it is an ordinary node for `find_paths`, chains compose:
+if `Q` can assume `R` and `R` can self-escalate, the path is
+`Q -> R -> admin-equivalent`.
 
 ## Rule: `PE-PASSROLE-LAMBDA`
 
@@ -207,9 +221,74 @@ reported as a source.
   `trust` analysis does.
 - `NotPrincipal`, `Federated` and `CanonicalUser` principals are not modeled.
 
+## Rule: `PE-CREATE-POLICY-VERSION`
+
+"Create a new default version of a customer managed policy to gain admin."
+
+`iam:CreatePolicyVersion` creates a new version of a customer managed policy;
+with `SetAsDefault` the new version becomes the operative document for every
+principal the policy is attached to (AWS IAM API reference for
+`CreatePolicyVersion`). The API call is authorized by `iam:CreatePolicyVersion`
+on the policy ARN.
+
+For every principal `P` (user or role) and every customer managed policy `M`
+referenced in the snapshot (sorted by name):
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | `P` may create a policy version on `M` | `evaluate(P, "iam:CreatePolicyVersion", "arn:aws:iam::<account>:policy/<name>")` |
+| 2a | `M` is attached to `P` directly (`P.managed_policies`) or through a group `P` belongs to (managed document in `P.group_policies`), **or** | attachment lookup on the loaded model |
+| 2b | `M` is attached to a role `R` (`R != P`) that `P` may assume | `evaluate(P, "sts:AssumeRole", R.arn)` and `principal_can_assume(account, R, P)` |
+| 3 | After `M` is replaced by `Allow * on *`, the affected principal becomes admin-equivalent | `evaluate(account, <principal with M overridden>, "*", "*")` |
+
+- A definite `DENY` in any step disqualifies the candidate.
+- `M` is overridden in a copy of the principal (`dataclasses.replace`): every
+  direct entry and every group-attached entry whose policy name matches is
+  replaced by a synthetic `PolicyDocument` named
+  `managed:<name> (new default version)` containing one `Allow * on *`
+  statement (`Sid: NewAdminVersion`). The probe runs through the same
+  evaluator, so permission boundaries and explicit denies in other policies
+  still apply, and the report evidence names the synthetic document.
+- 2a produces a two-step edge: (1) `iam:CreatePolicyVersion` on `M`'s ARN,
+  (2) `*` on `*` — the post-modification admin probe (with evidence from the
+  synthetic document and any blocking policies).
+- 2b produces a four-step edge: (1) `iam:CreatePolicyVersion` on `M`'s ARN,
+  (2) `*` on `*` for `R` with `M` overridden, (3) identity allow for
+  `sts:AssumeRole` on `R`, (4) trust allow for `P` on `R`.
+- All steps `ALLOW` → confirmed edge `P → admin-equivalent`; no `DENY` but at
+  least one `UNKNOWN` → unconfirmed edge.
+- One witness per source principal per rule: candidates are generated in sorted
+  policy order (self-escalation before assumable roles, roles by ID). The first
+  confirmed candidate is emitted; otherwise the first unconfirmed candidate.
+
+Chains: `PE-ASSUME-ROLE` emits edges for every role, so if `P`'s role-attached
+policy is exploitable only by a role `R` (2a for `R`), `R → admin-equivalent` is
+emitted and any principal that can assume `R` inherits the chain
+(`Q → R → admin-equivalent`, scenario 027).
+
+### Known limitations of this rule
+
+- `iam:SetDefaultPolicyVersion` alone is not treated as an escalation: it can
+  only re-activate an already existing version, and snapshots contain only the
+  current default document (no version history). A policy with an older, more
+  permissive version is invisible to the analyzer.
+- The rule assumes a free policy-version slot exists (AWS allows five versions
+  per managed policy; `iam:DeletePolicyVersion` is not modeled).
+- Modifying a policy attached only to a different user (or another principal
+  the caller cannot assume) is not reported as the caller's escalation: it can
+  make that identity admin-equivalent, but does not give the caller
+  admin-equivalent permissions by itself.
+- Inline policies cannot be modified via `CreatePolicyVersion`; only managed
+  policies are candidates.
+- Policy ARNs use the path-less form `arn:aws:iam::<account-id>:policy/<name>`;
+  paths in managed policy ARNs are not represented in the snapshot schema.
+- When several policies are exploitable for the same source, only one witness
+  edge/finding is reported.
+
 ## Graph and path search
 
-- Nodes: principal IDs (`user:alice`, `role:lambda-admin`).
+- Nodes: principal IDs (`user:alice`, `role:lambda-admin`), plus the virtual
+  terminal node `admin-equivalent` used by self-escalation rules.
 - Edge: `src`, `dst`, `rule_id`, `severity`, `title`, `steps`, `remediation`.
   Each step carries the action, the resource, the `Decision` and a short
   description.
@@ -263,6 +342,9 @@ current corpus use a single rule).
 }
 ```
 
+- `target` is the target principal ID (`user:...` / `role:...`) or the virtual
+  node `admin-equivalent` for self-escalation findings; `path` lists the node
+  IDs in order and ends with `admin-equivalent` in that case.
 - `text` — human-readable (default).
 - `json` — machine-readable, used by tests and the future benchmark harness.
 - `mermaid` — `flowchart LR` of findings (confirmed edges solid, unconfirmed
@@ -403,8 +485,10 @@ Rules:
 4. ~~Trust / external exposure slice: scenarios 010–018 committed first,
    `trust` command + condition operator subset implemented.~~ Done.
 5. More rules, one at a time, each preceded by committed scenarios:
-   `iam:CreatePolicyVersion` / `iam:SetDefaultPolicyVersion`,
-   `iam:Attach*Policy` / `iam:Put*Policy`, `iam:AddUserToGroup`,
+   ~~`iam:CreatePolicyVersion` (`PE-CREATE-POLICY-VERSION`, scenarios
+   019–027, pre-implementation commit `f35a863`)~~ Done. Remaining:
+   `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
+   schema), `iam:Attach*Policy` / `iam:Put*Policy`, `iam:AddUserToGroup`,
    `iam:UpdateAssumeRolePolicy`, PassRole + EC2, `lambda:UpdateFunctionCode`,
    `iam:CreateAccessKey` / `iam:UpdateLoginProfile`.
 6. Conditions on demand: implement operators as scenarios require them.
