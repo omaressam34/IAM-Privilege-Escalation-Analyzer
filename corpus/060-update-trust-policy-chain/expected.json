@@ -2,6 +2,15 @@
   "escalation": true,
   "confirmed_paths": [
     {
+      "source": "role:ops-role",
+      "target": "admin-equivalent",
+      "rule": "PE-PUT-POLICY",
+      "path": [
+        "role:ops-role",
+        "admin-equivalent"
+      ]
+    },
+    {
       "source": "user:bob",
       "target": "admin-equivalent",
       "rule": "PE-UPDATE-TRUST-POLICY",
