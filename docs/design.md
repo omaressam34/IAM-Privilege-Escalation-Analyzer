@@ -13,11 +13,11 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- seven escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE`,
-  `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY`, `PE-PUT-POLICY`,
-  `PE-ADD-USER-TO-GROUP` and `PE-UPDATE-TRUST-POLICY` — run end-to-end:
-  snapshot JSON → evaluator → rules → graph → multi-hop path search → report
-  (text / JSON / Mermaid);
+- eight escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
+  `PE-ASSUME-ROLE`, `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY`,
+  `PE-PUT-POLICY`, `PE-ADD-USER-TO-GROUP` and `PE-UPDATE-TRUST-POLICY` — run
+  end-to-end: snapshot JSON → evaluator → rules → graph → multi-hop path search
+  → report (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
   `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
   logic;
@@ -200,6 +200,56 @@ consider the `iam:PassedToService` condition key.
   for actions on the wildcard function ARN; resource-level nuances of Lambda
   authorization are not modeled beyond IAM wildcard matching.
 - Only the `lambda.amazonaws.com` service principal is considered.
+
+## Rule: `PE-PASSROLE-EC2`
+
+"PassRole to a privileged role via EC2."
+
+For every principal `P` and every role `R` (`P != R`), the rule checks:
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 0 | `R` is admin-equivalent | `targets.is_privileged(R)` |
+| 1 | `P` may pass `R` | `evaluate(P, "iam:PassRole", R.arn)` |
+| 2 | `P` may launch instances | `evaluate(P, "ec2:RunInstances", "arn:aws:ec2:<region>:<account>:instance/*")` |
+| 3 | `R` trusts `ec2.amazonaws.com` | `service_can_assume(R, "ec2.amazonaws.com")` |
+
+- All three steps `ALLOW` → confirmed edge `P → R` with every step's evidence
+  (scenario 066 with `ec2:RunInstances` on `*`, scenario 067 scoped to
+  `instance/*`, scenario 074 with a role caller).
+- Any step `DENY` → no edge and no unconfirmed entry (scenarios 068–071, 073,
+  075).
+- No `DENY` but at least one `UNKNOWN` → unconfirmed edge (scenario 072 for a
+  conditional `iam:PassRole`; the unit tests also cover a conditional trust
+  policy statement and an `iam:PassedToService` condition, which stays
+  `UNKNOWN` because rules evaluate with an empty request context).
+- The launch step probes the wildcard instance ARN
+  `arn:aws:ec2:<region>:<account>:instance/*`. An `ec2:RunInstances` allow
+  scoped only to an AMI resource does not match (scenario 073), which agrees
+  with AWS requiring permission on instance resources as well as the AMI.
+- Like `PE-PASSROLE-LAMBDA`, only admin-equivalent target roles are reported
+  (scenario 076) and self-PassRole (`P == R`) is skipped.
+
+Remediation text for findings: scope `iam:PassRole` to specific role ARNs the
+principal actually needs, do not grant it on roles with broader permissions,
+consider the `iam:PassedToService` condition key for `ec2.amazonaws.com`, and
+restrict `ec2:RunInstances`.
+
+### Known limitations of this rule
+
+- Instance profiles are not represented in the snapshot schema. The rule
+  treats a role that trusts `ec2.amazonaws.com` as usable with a launched
+  instance; `iam:CreateInstanceProfile` / `iam:AddRoleToInstanceProfile` (and
+  whether an instance profile for the role already exists) are not modeled.
+- Only the instance resource type of `ec2:RunInstances` is probed. Other
+  request resources (AMI, subnet, security group, network interface, volume,
+  key pair) are not modeled, so a policy scoped only to an AMI is not a
+  confirmation even if other permissions are unrestricted.
+- Only admin-equivalent target roles are reported; a passed non-privileged role
+  is not turned into a graph edge, so chains through it are not discovered by
+  this rule (same limitation as `PE-PASSROLE-LAMBDA`).
+- Only the `ec2.amazonaws.com` service principal is considered, and self-PassRole
+  is skipped.
 
 ## Rule: `PE-ASSUME-ROLE`
 
@@ -734,10 +784,12 @@ Rules:
    `iam:AddUserToGroup` (`PE-ADD-USER-TO-GROUP`, scenarios 047–054,
    pre-implementation commit `f14bace`),
    `iam:UpdateAssumeRolePolicy` (`PE-UPDATE-TRUST-POLICY`, scenarios 055–065,
-   pre-implementation commit `ea40fc6`)~~ Done. Remaining:
+   pre-implementation commit `ea40fc6`),
+   PassRole + EC2 (`PE-PASSROLE-EC2`, scenarios 066–076, pre-implementation
+   commit `a588e38`, ARN typo fixed in `bb911d2`)~~ Done. Remaining:
    `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
-   schema), PassRole + EC2, `lambda:UpdateFunctionCode`,
-   `iam:CreateAccessKey` / `iam:UpdateLoginProfile`.
+   schema), `lambda:UpdateFunctionCode`, `iam:CreateAccessKey` /
+   `iam:UpdateLoginProfile`.
 6. Conditions on demand: implement operators as scenarios require them.
 7. Benchmark harness + results.
 8. README with measured results only.

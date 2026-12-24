@@ -4,8 +4,9 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: seven rules + trust-exposure analysis implemented.**
+> **Status: eight rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
+> `PE-PASSROLE-EC2` (`iam:PassRole` + EC2 → privileged role),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
 > version to gain admin-equivalent permissions), `PE-ATTACH-POLICY` (attach
@@ -156,6 +157,10 @@ Findings: 1 confirmed, 0 unconfirmed
      admin-equivalent, `P` may `iam:PassRole` on `R`, `P` may
      `lambda:CreateFunction` and `lambda:InvokeFunction`, and `R` trusts
      `lambda.amazonaws.com`.
+   - `PE-PASSROLE-EC2`: for a principal `P` and a role `R` — `R` is
+     admin-equivalent, `P` may `iam:PassRole` on `R`, `P` may
+     `ec2:RunInstances` on `arn:aws:ec2:<region>:<account>:instance/*`, and `R`
+     trusts `ec2.amazonaws.com`.
    - `PE-ASSUME-ROLE`: for a principal `P` and a role `R` — `P`'s identity
      policy allows `sts:AssumeRole` on `R`, and `R`'s trust policy allows `P`
      to assume it. Edges are emitted for every role `R` (not only privileged
@@ -336,6 +341,17 @@ the rules it tests (see git history), and labels are frozen
 | [063](corpus/063-update-trust-policy-not-admin/README.md) | Rewriting trust of a role that is not admin-equivalent | no escalation |
 | [064](corpus/064-update-trust-policy-boundary/README.md) | Permission boundary blocks the sts:AssumeRole step | no escalation |
 | [065](corpus/065-update-trust-policy-assume-other-role/README.md) | UpdateAssumeRolePolicy and sts:AssumeRole scoped to different roles | no escalation |
+| [066](corpus/066-passrole-ec2-admin/README.md) | PassRole + ec2:RunInstances to an admin EC2 role | escalation (`user:alice` → `role:ec2-admin`) |
+| [067](corpus/067-passrole-ec2-scoped-instance/README.md) | PassRole + ec2:RunInstances scoped to instance resources | escalation (`user:alice` → `role:ec2-admin`) |
+| [068](corpus/068-passrole-ec2-no-runinstances/README.md) | PassRole without ec2:RunInstances | no escalation |
+| [069](corpus/069-passrole-ec2-no-passrole/README.md) | ec2:RunInstances without iam:PassRole | no escalation |
+| [070](corpus/070-passrole-ec2-untrusted/README.md) | Target role does not trust ec2.amazonaws.com | no escalation |
+| [071](corpus/071-passrole-ec2-deny-runinstances/README.md) | ec2:RunInstances allow overridden by an explicit Deny | no escalation |
+| [072](corpus/072-passrole-ec2-conditional/README.md) | PassRole behind an unresolved condition | unconfirmed chain |
+| [073](corpus/073-passrole-ec2-runinstances-ami-only/README.md) | ec2:RunInstances scoped to an AMI resource only | no escalation |
+| [074](corpus/074-passrole-ec2-role-caller/README.md) | A role passes an admin EC2 role to an instance | escalation (`role:ops-role` → `role:ec2-admin`) |
+| [075](corpus/075-passrole-ec2-boundary/README.md) | Permission boundary blocks ec2:RunInstances | no escalation |
+| [076](corpus/076-passrole-ec2-not-admin/README.md) | Passed EC2 role is not admin-equivalent | no escalation |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
@@ -364,7 +380,8 @@ exist. Planned comparisons and methodology are in
   context, so any conditional trust statement is `UNKNOWN` for
   `PE-ASSUME-ROLE`; a chain with no `DENY` but at least one `UNKNOWN` step is
   listed under `unconfirmed`, not as a confirmed finding.
-- Trust policies: `lambda.amazonaws.com` for the PassRole rule; for
+- Trust policies: `lambda.amazonaws.com` for `PE-PASSROLE-LAMBDA` and
+  `ec2.amazonaws.com` for `PE-PASSROLE-EC2`; for
   `PE-ASSUME-ROLE`, IAM callers are matched against `"*"`, account ID,
   account-root ARN or exact ARN (wildcards inside an ARN are not matched;
   `Federated` / `CanonicalUser` entries are not modeled); `NotPrincipal` yields
@@ -427,7 +444,19 @@ exist. Planned comparisons and methodology are in
   ARNs use the path-less form `arn:aws:iam::<account-id>:role/<name>`.
 - Lambda function resource scoping uses the wildcard function ARN
   (`...:function:*`), so policies scoped to a specific function name or prefix
-  are not matched. See [docs/design.md](docs/design.md#known-limitations-of-this-rule).
+  are not matched. See
+  [docs/design.md](docs/design.md#known-limitations-of-this-rule).
+- `PE-PASSROLE-EC2`: the launch step probes `ec2:RunInstances` on the wildcard
+  instance ARN `arn:aws:ec2:<region>:<account>:instance/*`; other RunInstances
+  resource types (AMI, subnet, security group, network interface, volume, key
+  pair) are not modeled, so an allow scoped only to an AMI (without instance
+  resources) does not confirm the chain. Instance profiles are not in the
+  snapshot schema: the rule treats a role that trusts `ec2.amazonaws.com` as
+  attachable to an instance profile, and does not require
+  `iam:CreateInstanceProfile` / `iam:AddRoleToInstanceProfile` (nor model
+  existing profiles). Like `PE-PASSROLE-LAMBDA`, only admin-equivalent target
+  roles are reported (a passed non-privileged role is not chained) and
+  self-PassRole (`P == R`) is skipped.
 - No SCPs, session policies or resource-based policies beyond trust policies.
 - No AWS credentials, no API calls, no exploitation.
 
@@ -444,7 +473,8 @@ src/iam_pe/            package (runtime: standard library only)
   graph.py             edge types and BFS path search
   rules/               escalation rules (one module per rule: passrole_lambda.py,
                        assume_role.py, create_policy_version.py, attach_policy.py,
-                       put_policy.py, add_user_to_group.py, update_trust_policy.py)
+                       put_policy.py, add_user_to_group.py, update_trust_policy.py,
+                       passrole_ec2.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface

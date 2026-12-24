@@ -73,6 +73,7 @@ def test_list_rules(capsys):
     assert "PE-PUT-POLICY" in out
     assert "PE-ADD-USER-TO-GROUP" in out
     assert "PE-UPDATE-TRUST-POLICY" in out
+    assert "PE-PASSROLE-EC2" in out
 
 
 def test_missing_file_returns_error(capsys):
@@ -232,3 +233,25 @@ def test_update_trust_policy_conditional_output_is_unconfirmed(capsys):
     assert "Findings: 0 confirmed, 1 unconfirmed" in out
     assert "UNCONFIRMED  PE-UPDATE-TRUST-POLICY" in out
     assert "user:alice -> role:admin-role" in out
+
+
+PASSROLE_EC2_ADMIN = str(CORPUS_DIR / "066-passrole-ec2-admin" / "scenario.json")
+PASSROLE_EC2_CONDITIONAL = str(CORPUS_DIR / "072-passrole-ec2-conditional" / "scenario.json")
+
+
+def test_passrole_ec2_text_output(capsys):
+    assert main(["analyze", PASSROLE_EC2_ADMIN, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-PASSROLE-EC2" in out
+    assert "user:alice -> role:ec2-admin" in out
+    assert "ec2:RunInstances on arn:aws:ec2:us-east-1:111122223333:instance/*" in out
+    assert "role:ec2-admin trusts ec2.amazonaws.com" in out
+
+
+def test_passrole_ec2_conditional_output_is_unconfirmed(capsys):
+    assert main(["analyze", PASSROLE_EC2_CONDITIONAL, "--fail-on-finding"]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 0 confirmed, 1 unconfirmed" in out
+    assert "UNCONFIRMED  PE-PASSROLE-EC2" in out
+    assert "user:alice -> role:ec2-admin" in out
