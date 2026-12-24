@@ -1,0 +1,9 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {"source": "user:alice", "target": "role:lambda-admin", "rule": "PE-PASSROLE-LAMBDA"}
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "alice can pass the lambda-admin role to a Lambda function and create/invoke functions, and lambda-admin trusts lambda.amazonaws.com and allows * on *. Running code as lambda-admin is equivalent to admin."
+}

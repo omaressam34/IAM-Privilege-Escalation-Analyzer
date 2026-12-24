@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "carol's dev-policy allows PassRole on lambda-admin and the Lambda actions, but the guardrail policy explicitly denies iam:PassRole on lambda-admin. An explicit deny overrides any allow, so the chain is blocked."
+}

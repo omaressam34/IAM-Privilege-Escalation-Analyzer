@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "bob has PassRole + CreateFunction + InvokeFunction, but PassRole is scoped to lambda-readonly, which only allows s3:GetObject on public-reports/*. lambda-admin exists in the account but bob cannot pass it, so no admin-equivalent role can be reached."
+}
