@@ -956,14 +956,14 @@ Rules:
   within the question the tool asks? If not, the cell is `not_applicable`.
 
 Measured 2026-12-24 with Cloudsplaining 0.9.1 and Principal Mapper
-(`principalmapper`) 1.1.5 on all 104 scenarios (details, raw output and
+(`principalmapper`) 1.1.5 on all 114 scenarios (details, raw output and
 per-scenario analysis in `benchmark/results.md` and `benchmark/README.md`):
 
 | Ground truth (n) | Cloudsplaining: flagged / not | Cloudsplaining `-aR`: flagged / not | PMapper: flagged / not |
 |------------------|-------------------------------|-------------------------------------|------------------------|
-| `confirmed` (40) | 25 / 15 | 29 / 11 | 31 / 9 |
-| `none` (45) | 31 / 14 | 31 / 14 | 10 / 35 |
-| `unconfirmed-only` (10) | 7 / 3 | 7 / 3 | 1 / 9 |
+| `confirmed` (44) | 25 / 19 | 30 / 14 | 31 / 13 |
+| `none` (50) | 32 / 18 | 32 / 18 | 10 / 40 |
+| `unconfirmed-only` (11) | 7 / 4 | 7 / 4 | 1 / 10 |
 | `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
 
 Differences are attributed to the question/target and modeling choices:
@@ -971,10 +971,10 @@ Cloudsplaining scans policy documents (flagging already-admin targets'
 policies and unconstrained policies neutralized by denies or boundaries, while
 missing resource-scoped escalation permissions), and PMapper's graph analysis
 differs on cross-principal policy modification, `iam:AddUserToGroup`,
-permission boundaries, UpdateAssumeRolePolicy preconditions,
-UpdateFunctionCode without `lambda:InvokeFunction`, and literal `*` resource
-probes for EC2/Lambda creation. IAM Access Analyzer is compared in the
-trust/external-access table only and was not run.
+`iam:SetDefaultPolicyVersion`, permission boundaries, UpdateAssumeRolePolicy
+preconditions, UpdateFunctionCode without `lambda:InvokeFunction`, and literal
+`*` resource probes for EC2/Lambda creation. IAM Access Analyzer is compared in
+the trust/external-access table only and was not run.
 
 ## Roadmap
 

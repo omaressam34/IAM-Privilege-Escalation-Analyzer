@@ -1,0 +1,28 @@
+[
+  {
+    "AttachedTo": {
+      "groups": [],
+      "roles": [
+        "ops-role"
+      ],
+      "users": []
+    },
+    "PolicyId": "9760d032837c2c3797b6b7306240aa877516e8b066669ae9018efc65034d0e3f",
+    "PolicyName": "switcher",
+    "PrivilegeEscalation": {
+      "description": "<p>These policies allow a combination of IAM actions that allow a principal with these permissions to escalate their privileges - for example, by creating an access key for another IAM user, or modifying their own permissions. This research was pioneered by Spencer Gietzen at Rhino Security Labs.  Remediation guidance can be found <a href=\"https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/\">here</a>.</p>",
+      "findings": [
+        {
+          "actions": [
+            "iam:setdefaultpolicyversion"
+          ],
+          "type": "SetExistingDefaultPolicyVersion"
+        }
+      ],
+      "links": {
+        "SetExistingDefaultPolicyVersion": "https://cloudsplaining.readthedocs.io/en/latest/glossary/privilege-escalation/#SetExistingDefaultPolicyVersion"
+      },
+      "severity": "high"
+    }
+  }
+]

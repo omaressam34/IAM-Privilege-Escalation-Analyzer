@@ -11307,6 +11307,261 @@
         "verdict": "not_flagged"
       },
       "scenario": "104-add-user-to-group-htc"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "ground_truth": "confirmed",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 0,
+        "verdict": "not_flagged"
+      },
+      "scenario": "105-set-default-version-self"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "ground_truth": "confirmed",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 0,
+        "verdict": "not_flagged"
+      },
+      "scenario": "106-set-default-version-group"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "ground_truth": "confirmed",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 1,
+        "verdict": "not_flagged"
+      },
+      "scenario": "107-set-default-version-role-assume"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "ground_truth": "none",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 0,
+        "verdict": "not_flagged"
+      },
+      "scenario": "108-set-default-version-role-trust-mismatch"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "ground_truth": "none",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 0,
+        "verdict": "not_flagged"
+      },
+      "scenario": "109-set-default-version-deny"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [
+          "SetExistingDefaultPolicyVersion"
+        ],
+        "flagged_policies": [
+          {
+            "attached_to": {
+              "groups": [],
+              "roles": [],
+              "users": []
+            },
+            "policy": "iam-pe-boundary-user-ivan"
+          }
+        ],
+        "verdict": "flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [
+          "SetExistingDefaultPolicyVersion"
+        ],
+        "flagged_policies": [
+          {
+            "attached_to": {
+              "groups": [],
+              "roles": [],
+              "users": []
+            },
+            "policy": "iam-pe-boundary-user-ivan"
+          }
+        ],
+        "verdict": "flagged"
+      },
+      "ground_truth": "none",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 0,
+        "verdict": "not_flagged"
+      },
+      "scenario": "110-set-default-version-boundary"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "ground_truth": "none",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 0,
+        "verdict": "not_flagged"
+      },
+      "scenario": "111-set-default-version-no-admin-version"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "ground_truth": "unconfirmed-only",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 0,
+        "verdict": "not_flagged"
+      },
+      "scenario": "112-set-default-version-conditional"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [
+          "SetExistingDefaultPolicyVersion"
+        ],
+        "flagged_policies": [
+          {
+            "attached_to": {
+              "groups": [],
+              "roles": [
+                "ops-role"
+              ],
+              "users": []
+            },
+            "policy": "switcher"
+          }
+        ],
+        "verdict": "flagged"
+      },
+      "ground_truth": "confirmed",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 1,
+        "verdict": "not_flagged"
+      },
+      "scenario": "113-set-default-version-role-chain"
+    },
+    {
+      "cloudsplaining": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "cloudsplaining_flag_all_risky_actions": {
+        "finding_types": [],
+        "flagged_policies": [],
+        "verdict": "not_flagged"
+      },
+      "ground_truth": "none",
+      "pmapper": {
+        "marked_admin_but_not_admin_equivalent": [],
+        "nodes_marked_admin": [],
+        "paths": [],
+        "pmapper_version": "1.1.5",
+        "raw_edge_count": 0,
+        "verdict": "not_flagged"
+      },
+      "scenario": "114-set-default-version-other-user"
     }
   ]
 }

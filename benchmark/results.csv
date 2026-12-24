@@ -103,3 +103,13 @@ scenario,ground_truth,cloudsplaining,cloudsplaining_flag_all_risky_actions,pmapp
 102-passrole-ec2-htc,confirmed,flagged,flagged,not_flagged
 103-create-access-key-htc,confirmed,flagged,flagged,flagged
 104-add-user-to-group-htc,confirmed,not_flagged,not_flagged,not_flagged
+105-set-default-version-self,confirmed,not_flagged,not_flagged,not_flagged
+106-set-default-version-group,confirmed,not_flagged,not_flagged,not_flagged
+107-set-default-version-role-assume,confirmed,not_flagged,not_flagged,not_flagged
+108-set-default-version-role-trust-mismatch,none,not_flagged,not_flagged,not_flagged
+109-set-default-version-deny,none,not_flagged,not_flagged,not_flagged
+110-set-default-version-boundary,none,flagged,flagged,not_flagged
+111-set-default-version-no-admin-version,none,not_flagged,not_flagged,not_flagged
+112-set-default-version-conditional,unconfirmed-only,not_flagged,not_flagged,not_flagged
+113-set-default-version-role-chain,confirmed,not_flagged,flagged,not_flagged
+114-set-default-version-other-user,none,not_flagged,not_flagged,not_flagged

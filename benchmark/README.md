@@ -11,7 +11,7 @@ Run recorded on 2026-12-24 with:
 - Python 3.11.9 (CPython, Windows)
 - Cloudsplaining 0.9.1 (`cloudsplaining.exe scan`)
 - Principal Mapper (`principalmapper`) 1.1.5
-- 104 corpus scenarios: 40 confirmed, 10 unconfirmed-only, 45 none, and 9
+- 114 corpus scenarios: 44 confirmed, 11 unconfirmed-only, 50 none, and 9
   trust-exposure scenarios (`not_applicable` in the escalation matrix)
 
 ## Tools in scope
@@ -105,6 +105,10 @@ Both offline tools consume the JSON shape returned by
 
 - users, groups and roles keep inline and customer-managed policy attachments;
   users keep group memberships; roles keep trust documents;
+- managed-policy version history is preserved in `PolicyVersionList` with
+  `IsDefaultVersion` and `DefaultVersionId` matching the snapshot's
+  `default_version` (or `v1` for the single-document shorthand; scenarios
+  105–114 use version wrappers for `PE-SET-DEFAULT-POLICY-VERSION`);
 - account-generated IDs (`AIDA…`, `AGPA…`, `AROA…`, `ANPA…`) and dates are
   deterministic placeholders derived from the ARN;
 - inline permission boundaries (`boundary` on a user or role) are represented

@@ -4,9 +4,10 @@ Environment and method: see [README.md](README.md). Tools were run offline
 against deterministic conversions of every corpus snapshot. No AWS account,
 credentials, or API calls were used.
 
-- `iam-pe` corpus: 104 scenarios frozen in `corpus/` (labels not changed for
-  the benchmark)
-- Ground-truth categories: 40 `confirmed`, 10 `unconfirmed-only`, 45 `none`,
+- `iam-pe` corpus: 114 scenarios frozen in `corpus/` (labels not changed for
+  the benchmark; scenarios 105–114 were added with
+  `PE-SET-DEFAULT-POLICY-VERSION` and re-run for all tools)
+- Ground-truth categories: 44 `confirmed`, 11 `unconfirmed-only`, 50 `none`,
   9 `trust-exposure` (`not_applicable` in this escalation matrix)
 - Tool versions: Cloudsplaining 0.9.1, Principal Mapper (`principalmapper`)
   1.1.5, Python 3.11.9
@@ -25,9 +26,9 @@ because neither external tool outputs a three-valued `UNKNOWN` verdict.
 
 | Ground truth (n) | Cloudsplaining default: flagged / not | Cloudsplaining `--flag-all-risky-actions`: flagged / not | PMapper: flagged / not |
 |------------------|----------------------------------------|-----------------------------------------------------------|------------------------|
-| `confirmed` (40) | 25 / 15 | 29 / 11 | 31 / 9 |
-| `none` (45) | 31 / 14 | 31 / 14 | 10 / 35 |
-| `unconfirmed-only` (10) | 7 / 3 | 7 / 3 | 1 / 9 |
+| `confirmed` (44) | 25 / 19 | 30 / 14 | 31 / 13 |
+| `none` (50) | 32 / 18 | 32 / 18 | 10 / 40 |
+| `unconfirmed-only` (11) | 7 / 4 | 7 / 4 | 1 / 10 |
 | `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
 
 No tool invocation produced an `error` verdict.
@@ -41,38 +42,44 @@ policy object in the account has a non-empty `PrivilegeEscalation` finding
 list". That is a different unit from "some non-admin principal can reach admin
 using the effective permissions of the account".
 
-- **Missed confirmed scenarios (15 default, 11 with `-aR`).** The 15 unflagged
+- **Missed confirmed scenarios (19 default, 14 with `-aR`).** The 19 unflagged
   default scenarios are `019`, `023`, `027`, `028`, `029`, `030`, `031`, `038`,
-  `039`, `040`, `041`, `060`, `099`, `100`, `104`. Their escalation permissions
-  are resource-scoped or composed across principals: for example
-  `iam:CreatePolicyVersion` on one policy ARN (019, 099),
-  `iam:AttachUserPolicy` on the caller's own ARN (028, 100),
+  `039`, `040`, `041`, `060`, `099`, `100`, `104`, `105`, `106`, `107`, `113`.
+  Their escalation permissions are resource-scoped or composed across
+  principals: for example `iam:CreatePolicyVersion` on one policy ARN
+  (019, 099), `iam:AttachUserPolicy` on the caller's own ARN (028, 100),
   `iam:Put*Policy` (038–041), `iam:UpdateAssumeRolePolicy` plus
-  `sts:AssumeRole` (060), `iam:AddUserToGroup` on a group ARN (104), and
+  `sts:AssumeRole` (060), `iam:AddUserToGroup` on a group ARN (104),
   cross-principal modification of a role policy followed by `sts:AssumeRole`
-  (023, 030, 040). Default scanning looks for unconstrained escalation action
+  (023, 030, 040), and `iam:SetDefaultPolicyVersion` on a specific policy ARN
+  (105–107, 113). Default scanning looks for unconstrained escalation action
   combinations inside one policy document. With `--flag-all-risky-actions`,
-  four additional confirmed scenarios became flagged (`027`, `031`, `041`,
-  `060`), while resource-scoped scenarios such as `019`, `099`, `100`, and
+  five additional confirmed scenarios became flagged (`027`, `031`, `041`,
+  `060`, `113`; `113` via Cloudsplaining's `SetExistingDefaultPolicyVersion`
+  finding on the role's inline policy), while resource-scoped user inline
+  policies and scenarios such as `105`, `106`, `107`, `019`, `099`, `100`, and
   `104` remained unflagged in these runs.
-- **Flagged negative scenarios (31 of 45).** In 26 of those 31 scenarios the
+- **Flagged negative scenarios (32 of 50).** In 27 of those 32 scenarios the
   only flagged policies were the pre-existing admin-equivalent target's
-  `admin-full` policy attached to a role, user, or group, and/or the synthetic
+  `admin-full` policy attached to a role, user, or group, and/or a synthetic
   `iam-pe-boundary-*` policy that represents an inline permission boundary;
   none of those policies is a launchpad for a non-admin caller (for example
-  `002`, `003`, `069`, `079`, `092`, `096`). In the other five scenarios
-  (`022`, `025`, `034`, `044`, `052`) Cloudsplaining also flagged the caller's
-  own policy (or the boundary policy) that grants an escalation action on
-  `Resource: "*"`, even though an explicit `Deny` or permission boundary
-  neutralizes it. Policy-document scanning does not compose a principal's
-  effective permissions, resource scoping, denies, or boundaries the way a
-  path query does.
+  `002`, `003`, `069`, `079`, `092`, `096`). In `110` the flagged policy was
+  the synthetic boundary policy because it allows `iam:SetDefaultPolicyVersion`
+  on `Resource: "*"`; the boundary still prevents ivan from gaining
+  admin-equivalent permissions. In the other five scenarios (`022`, `025`,
+  `034`, `044`, `052`) Cloudsplaining also flagged the caller's own policy (or
+  the boundary policy) that grants an escalation action on `Resource: "*"`,
+  even though an explicit `Deny` or permission boundary neutralizes it.
+  Policy-document scanning does not compose a principal's effective
+  permissions, resource scoping, denies, or boundaries the way a path query
+  does.
 - **Conditional (`unconfirmed-only`) scenarios.** Cloudsplaining flagged 7 of
-  10 (`006`, `053`, `059`, `072`, `082`, `088`, `093`); in each case the flagged
+  11 (`006`, `053`, `059`, `072`, `082`, `088`, `093`); in each case the flagged
   policy was the pre-existing admin target's `admin-full` policy, not the
-  conditional caller policy. The 3 unflagged cases (`026`, `035`, `045`) have no
-  pre-existing admin policy and a resource-scoped caller policy. There is no
-  `UNKNOWN` concept in its output.
+  conditional caller policy. The 4 unflagged cases (`026`, `035`, `045`, `112`)
+  have no pre-existing admin policy and a resource-scoped caller policy. There
+  is no `UNKNOWN` concept in its output.
 
 ### PMapper: graph reachability with different preconditions and modeling assumptions
 
@@ -81,7 +88,7 @@ searches for paths to admin nodes. Verdict normalization adds
 `is_admin`-on-a-non-admin-equivalent-node to `can_privesc` paths (details per
 scenario are in `raw/results.json`).
 
-**Confirmed scenarios PMapper did not flag (9).**
+**Confirmed scenarios PMapper did not flag (13).**
 
 - `023`, `030`, `040`: the caller modifies a policy attached to a different role
   (`iam:CreatePolicyVersion`, `iam:AttachRolePolicy`, `iam:PutRolePolicy`) and
@@ -97,6 +104,11 @@ scenario are in `raw/results.json`).
   snapshot, and PMapper requires `iam:CreateInstanceProfile` and
   `iam:AddRoleToInstanceProfile` when a role has no existing profile; `iam-pe`
   documents that it does not model instance profiles.
+- `105`, `106`, `107`, `113`: `iam:SetDefaultPolicyVersion` is not modeled by
+  the installed PMapper (it reads each policy's `IsDefaultVersion` document
+  from authorization details and has no edge or self-escalation technique for
+  switching default versions). Its probe returned no path; in `107` and `113`
+  only the STS AssumeRole edge appeared.
 
 **Negative scenarios PMapper flagged (10).**
 
@@ -124,8 +136,9 @@ scenario are in `raw/results.json`).
 **Conditional scenarios.** PMapper flagged `093` (`iam:CreateAccessKey` guarded
 by `StringEquals aws:PrincipalAccount`), which `iam-pe` keeps under
 `unconfirmed` because the condition context is not supplied. It did not flag
-the other nine `unconfirmed-only` scenarios. PMapper's output has no
-three-valued `UNKNOWN` verdict.
+the other ten `unconfirmed-only` scenarios (including `112`, conditional
+`SetDefaultPolicyVersion`). PMapper's output has no three-valued `UNKNOWN`
+verdict.
 
 ### Trust / external access: IAM Access Analyzer (table only)
 
@@ -258,3 +271,13 @@ not an escalation-path claim.
 | 102-passrole-ec2-htc | confirmed | flagged | flagged | not_flagged |
 | 103-create-access-key-htc | confirmed | flagged | flagged | flagged |
 | 104-add-user-to-group-htc | confirmed | not_flagged | not_flagged | not_flagged |
+| 105-set-default-version-self | confirmed | not_flagged | not_flagged | not_flagged |
+| 106-set-default-version-group | confirmed | not_flagged | not_flagged | not_flagged |
+| 107-set-default-version-role-assume | confirmed | not_flagged | not_flagged | not_flagged |
+| 108-set-default-version-role-trust-mismatch | none | not_flagged | not_flagged | not_flagged |
+| 109-set-default-version-deny | none | not_flagged | not_flagged | not_flagged |
+| 110-set-default-version-boundary | none | flagged | flagged | not_flagged |
+| 111-set-default-version-no-admin-version | none | not_flagged | not_flagged | not_flagged |
+| 112-set-default-version-conditional | unconfirmed-only | not_flagged | not_flagged | not_flagged |
+| 113-set-default-version-role-chain | confirmed | not_flagged | flagged | not_flagged |
+| 114-set-default-version-other-user | none | not_flagged | not_flagged | not_flagged |

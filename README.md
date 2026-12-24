@@ -424,7 +424,7 @@ scenarios 010–018.
 
 ## Benchmark results
 
-Measured on 2026-12-24 against the frozen 104-scenario corpus, offline with no
+Measured on 2026-12-24 against the frozen 114-scenario corpus, offline with no
 AWS credentials or API calls: Cloudsplaining 0.9.1 (`scan`, plus the
 `--flag-all-risky-actions` sensitivity run) and Principal Mapper
 (`principalmapper`) 1.1.5 through its offline library functions. Method,
@@ -435,9 +435,9 @@ environment setup, raw output and per-scenario analysis are in
 
 | Ground truth (n) | Cloudsplaining: flagged / not | Cloudsplaining `-aR`: flagged / not | PMapper: flagged / not |
 |------------------|-------------------------------|-------------------------------------|------------------------|
-| `confirmed` (40) | 25 / 15 | 29 / 11 | 31 / 9 |
-| `none` (45) | 31 / 14 | 31 / 14 | 10 / 35 |
-| `unconfirmed-only` (10) | 7 / 3 | 7 / 3 | 1 / 9 |
+| `confirmed` (44) | 25 / 19 | 30 / 14 | 31 / 13 |
+| `none` (50) | 32 / 18 | 32 / 18 | 10 / 40 |
+| `unconfirmed-only` (11) | 7 / 4 | 7 / 4 | 1 / 10 |
 | `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
 
 These counts are scenario-level verdicts, not accuracy scores: the tools answer
@@ -446,9 +446,10 @@ flags already-admin targets' policies and unconstrained caller policies
 neutralized by denies or boundaries, and misses resource-scoped escalation
 permissions); PMapper is graph-based but differs in modeled techniques and
 preconditions (cross-principal policy modification, `iam:AddUserToGroup`,
-permission boundaries, UpdateAssumeRolePolicy without `sts:AssumeRole`,
-UpdateFunctionCode without `lambda:InvokeFunction`, and literal `*` resource
-probes for EC2/Lambda creation). Details and scenario references are in
+`iam:SetDefaultPolicyVersion`, permission boundaries,
+UpdateAssumeRolePolicy without `sts:AssumeRole`, UpdateFunctionCode without
+`lambda:InvokeFunction`, and literal `*` resource probes for EC2/Lambda
+creation). Details and scenario references are in
 [benchmark/results.md](benchmark/results.md).
 
 IAM Access Analyzer is compared in the trust/external-access table only
