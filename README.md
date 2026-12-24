@@ -4,7 +4,7 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: six rules + trust-exposure analysis implemented.**
+> **Status: seven rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
@@ -12,11 +12,12 @@ admin-equivalent permissions, with the evidence for every step.
 > `AdministratorAccess` to yourself, your group, or a role you can assume),
 > `PE-PUT-POLICY` (write an inline admin policy on yourself, your group, or a
 > role you can assume), `PE-ADD-USER-TO-GROUP` (add yourself to a group whose
-> policies grant admin-equivalent permissions), and the `trust` command
-> (per-role external-exposure classification of trust policies). A subset of
-> condition operators is evaluated. More rules and the benchmark are planned.
-> See [docs/design.md](docs/design.md) for the design, evaluation semantics and
-> known limitations.
+> policies grant admin-equivalent permissions), `PE-UPDATE-TRUST-POLICY`
+> (rewrite a role's trust policy to allow yourself in and assume it), and the
+> `trust` command (per-role external-exposure classification of trust
+> policies). A subset of condition operators is evaluated. More rules and the
+> benchmark are planned. See [docs/design.md](docs/design.md) for the design,
+> evaluation semantics and known limitations.
 
 ## Quick start
 
@@ -190,6 +191,15 @@ Findings: 1 confirmed, 0 unconfirmed
      would for a member) and probes `*` on `*` through the same evaluator
      (boundaries and explicit denies respected). Roles are never candidates
      (roles cannot be group members). Edges point to `admin-equivalent`.
+   - `PE-UPDATE-TRUST-POLICY`: for a caller `P` and a role `R` (`P != R`)
+     whose current trust policy does not already definitely allow `P`, `P` may
+     call `iam:UpdateAssumeRolePolicy` on `R`'s ARN **and** has an identity
+     allow for `sts:AssumeRole` on `R`'s ARN. The trust side of the assumption
+     is supplied by the rewrite itself (a synthetic ALLOW step stating that the
+     rewritten trust policy allows the caller). Edges `P -> R` are emitted for
+     every role, privileged or not, so the rule composes with other rules in
+     the graph. Roles whose current trust already allows the caller are skipped
+     (`PE-ASSUME-ROLE` reports those).
 4. **Graph search** (BFS) finds single- and multi-hop paths from non-privileged
    principals to privileged targets (or to `admin-equivalent`); cycles are
    excluded.
@@ -315,6 +325,17 @@ the rules it tests (see git history), and labels are frozen
 | [052](corpus/052-add-user-to-group-boundary/README.md) | Permission boundary blocks the result of joining an admin group | no escalation |
 | [053](corpus/053-add-user-to-group-conditional/README.md) | AddUserToGroup behind an unresolved condition | unconfirmed chain |
 | [054](corpus/054-add-user-to-group-role-caller/README.md) | A role has AddUserToGroup on an admin group | no escalation |
+| [055](corpus/055-update-trust-policy-self/README.md) | Rewrite an admin role's trust policy and assume it | escalation (`user:alice` → `role:admin-role`) |
+| [056](corpus/056-update-trust-policy-no-assume-permission/README.md) | UpdateAssumeRolePolicy without sts:AssumeRole | no escalation |
+| [057](corpus/057-update-trust-policy-deny-assume/README.md) | UpdateAssumeRolePolicy allow overridden by an explicit Deny on sts:AssumeRole | no escalation |
+| [058](corpus/058-update-trust-policy-deny-update/README.md) | Rewriting the trust policy is explicitly denied | no escalation |
+| [059](corpus/059-update-trust-policy-conditional/README.md) | UpdateAssumeRolePolicy behind an unresolved condition | unconfirmed chain |
+| [060](corpus/060-update-trust-policy-chain/README.md) | Rewrite trust of a non-privileged role that can escalate itself | escalation (`role:ops-role` → `admin-equivalent`; `user:bob` → `role:ops-role` → `admin-equivalent`) |
+| [061](corpus/061-update-trust-policy-already-trusted/README.md) | Caller is already trusted by the role | escalation (`user:carol` → `role:admin-role`, `PE-ASSUME-ROLE`) |
+| [062](corpus/062-update-trust-policy-role-caller/README.md) | A role rewrites another role's trust policy and assumes it | escalation (`role:ops-role` → `role:admin-role`) |
+| [063](corpus/063-update-trust-policy-not-admin/README.md) | Rewriting trust of a role that is not admin-equivalent | no escalation |
+| [064](corpus/064-update-trust-policy-boundary/README.md) | Permission boundary blocks the sts:AssumeRole step | no escalation |
+| [065](corpus/065-update-trust-policy-assume-other-role/README.md) | UpdateAssumeRolePolicy and sts:AssumeRole scoped to different roles | no escalation |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
@@ -393,6 +414,17 @@ exist. Planned comparisons and methodology are in
   lets the caller add itself), so it is not reported separately. When several
   groups would make the caller admin-equivalent, one witness edge/finding is
   reported (first matching group in sorted order).
+- `PE-UPDATE-TRUST-POLICY`: both `iam:UpdateAssumeRolePolicy` and an identity
+  `sts:AssumeRole` allow on the role ARN are required (rewriting the trust
+  policy alone cannot grant the identity permission to call `sts:AssumeRole`).
+  The trust side of the step is synthetic: the rule asserts that the caller
+  can write a trust policy allowing itself (no condition or Principal
+  restrictions on the attacker-written document are enumerated). Roles whose
+  current trust policy already definitely allows the caller are skipped because
+  `PE-ASSUME-ROLE` reports them; a conditional current trust (UNKNOWN) is not
+  skipped, so the confirmed rewrite finding can appear alongside the
+  unconfirmed `PE-ASSUME-ROLE` chain. Self-target (`P == R`) is skipped. Role
+  ARNs use the path-less form `arn:aws:iam::<account-id>:role/<name>`.
 - Lambda function resource scoping uses the wildcard function ARN
   (`...:function:*`), so policies scoped to a specific function name or prefix
   are not matched. See [docs/design.md](docs/design.md#known-limitations-of-this-rule).
@@ -412,7 +444,7 @@ src/iam_pe/            package (runtime: standard library only)
   graph.py             edge types and BFS path search
   rules/               escalation rules (one module per rule: passrole_lambda.py,
                        assume_role.py, create_policy_version.py, attach_policy.py,
-                       put_policy.py, add_user_to_group.py)
+                       put_policy.py, add_user_to_group.py, update_trust_policy.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface

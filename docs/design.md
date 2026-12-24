@@ -13,10 +13,11 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- six escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE`,
-  `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY`, `PE-PUT-POLICY` and
-  `PE-ADD-USER-TO-GROUP` — run end-to-end: snapshot JSON → evaluator → rules →
-  graph → multi-hop path search → report (text / JSON / Mermaid);
+- seven escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE`,
+  `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY`, `PE-PUT-POLICY`,
+  `PE-ADD-USER-TO-GROUP` and `PE-UPDATE-TRUST-POLICY` — run end-to-end:
+  snapshot JSON → evaluator → rules → graph → multi-hop path search → report
+  (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
   `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
   logic;
@@ -471,6 +472,58 @@ For every user principal `P` (sorted by ID), and every group `G` in
 - When several groups would make the caller admin-equivalent, only one witness
   edge/finding is reported.
 
+## Rule: `PE-UPDATE-TRUST-POLICY`
+
+"Rewrite a role's trust policy to allow yourself to assume it."
+
+`iam:UpdateAssumeRolePolicy` replaces the trust policy of a role; the resource
+checked by IAM is the role ARN. A caller that may replace it can write a trust
+policy that allows itself, but it still needs an identity-based allow for
+`sts:AssumeRole` on the role to actually assume it.
+
+For every principal `P` (sorted by ID) and every role `R` (sorted by ID) such
+that `P != R`:
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | The current trust policy does not already definitely allow `P` | `principal_can_assume(account, R, P)`; if ALLOW the pair is skipped because `PE-ASSUME-ROLE` covers it |
+| 2 | `P` may replace `R`'s trust policy | `evaluate(P, "iam:UpdateAssumeRolePolicy", R.arn)` |
+| 3 | `P` may assume `R` | `evaluate(P, "sts:AssumeRole", R.arn)` |
+| 4 | The rewritten trust policy allows `P` | synthetic `Decision(ALLOW, "the rewritten trust policy is controlled by the caller and allows this assumption")` |
+
+- Steps: (1) `iam:UpdateAssumeRolePolicy` on the role ARN, (2) identity
+  `sts:AssumeRole` on the role ARN, (3) trust `sts:AssumeRole` with the
+  synthetic ALLOW decision and no evidence (rendered as its `reason:` line).
+  All `ALLOW` → confirmed edge `P -> R`; no `DENY` but at least one `UNKNOWN`
+  → unconfirmed edge (scenario 059). A definite `DENY` in any evaluated step
+  disqualifies the candidate (scenarios 057, 058, 064, 065).
+- Edges are emitted for every role `R`, privileged or not, and for both user
+  and role callers, so the graph composes the rewrite with downstream rules:
+  scenario 060 is `user:bob -> role:ops-role -> admin-equivalent` with edges
+  `[PE-UPDATE-TRUST-POLICY, PE-PUT-POLICY]` (5 steps), and scenario 062 has a
+  role caller.
+- If the current trust policy already definitely allows `P` and `P` has the
+  identity `sts:AssumeRole` allow, `PE-ASSUME-ROLE` reports the assumption
+  (scenario 061) and this rule skips the pair to avoid a duplicate edge. If the
+  current trust is conditional (`UNKNOWN`), it is not skipped: the rewrite is a
+  confirmed route while `PE-ASSUME-ROLE` stays unconfirmed.
+- Self-target (`P == R`) is skipped: rewriting your own role's trust policy
+  does not add identity permissions, and assuming yourself is excluded by the
+  graph as a cycle.
+
+### Known limitations of this rule
+
+- Both `iam:UpdateAssumeRolePolicy` and an identity `sts:AssumeRole` allow are
+  required; rewriting trust alone does not grant the identity permission.
+- The trust side is synthetic: the rule does not enumerate the document the
+  attacker would write beyond "it allows the caller". Conditions the attacker
+  could or could not satisfy in the current trust policy are not considered
+  (the rewrite replaces the entire document).
+- Roles whose current trust already definitely allows the caller are skipped
+  (covered by `PE-ASSUME-ROLE`).
+- Self-target is skipped; role ARNs use the path-less form
+  `arn:aws:iam::<account-id>:role/<name>`.
+
 ## Graph and path search
 
 - Nodes: principal IDs (`user:alice`, `role:lambda-admin`), plus the virtual
@@ -679,11 +732,12 @@ Rules:
    `iam:Put*Policy` (`PE-PUT-POLICY`, scenarios 038–046,
    pre-implementation commit `d7960f9`),
    `iam:AddUserToGroup` (`PE-ADD-USER-TO-GROUP`, scenarios 047–054,
-   pre-implementation commit `f14bace`)~~ Done. Remaining:
+   pre-implementation commit `f14bace`),
+   `iam:UpdateAssumeRolePolicy` (`PE-UPDATE-TRUST-POLICY`, scenarios 055–065,
+   pre-implementation commit `ea40fc6`)~~ Done. Remaining:
    `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
-   schema), `iam:UpdateAssumeRolePolicy`, PassRole + EC2,
-   `lambda:UpdateFunctionCode`, `iam:CreateAccessKey` /
-   `iam:UpdateLoginProfile`.
+   schema), PassRole + EC2, `lambda:UpdateFunctionCode`,
+   `iam:CreateAccessKey` / `iam:UpdateLoginProfile`.
 6. Conditions on demand: implement operators as scenarios require them.
 7. Benchmark harness + results.
 8. README with measured results only.

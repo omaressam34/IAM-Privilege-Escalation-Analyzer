@@ -72,6 +72,7 @@ def test_list_rules(capsys):
     assert "PE-ATTACH-POLICY" in out
     assert "PE-PUT-POLICY" in out
     assert "PE-ADD-USER-TO-GROUP" in out
+    assert "PE-UPDATE-TRUST-POLICY" in out
 
 
 def test_missing_file_returns_error(capsys):
@@ -199,3 +200,35 @@ def test_add_user_to_group_conditional_output_is_unconfirmed(capsys):
     assert "Findings: 0 confirmed, 1 unconfirmed" in out
     assert "UNCONFIRMED  PE-ADD-USER-TO-GROUP" in out
     assert "user:ivan -> admin-equivalent" in out
+
+
+UPDATE_TRUST_SELF = str(CORPUS_DIR / "055-update-trust-policy-self" / "scenario.json")
+UPDATE_TRUST_CHAIN = str(CORPUS_DIR / "060-update-trust-policy-chain" / "scenario.json")
+UPDATE_TRUST_CONDITIONAL = str(CORPUS_DIR / "059-update-trust-policy-conditional" / "scenario.json")
+
+
+def test_update_trust_policy_text_output(capsys):
+    assert main(["analyze", UPDATE_TRUST_SELF, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-UPDATE-TRUST-POLICY" in out
+    assert "user:alice -> role:admin-role" in out
+    assert "iam:UpdateAssumeRolePolicy on arn:aws:iam::111122223333:role/admin-role" in out
+    assert "rewritten trust policy" in out
+
+
+def test_update_trust_policy_chain_text_output(capsys):
+    assert main(["analyze", UPDATE_TRUST_CHAIN, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 2 confirmed, 0 unconfirmed" in out
+    assert "path: user:bob -> role:ops-role -> admin-equivalent" in out
+    assert "HIGH  PE-UPDATE-TRUST-POLICY" in out
+    assert "HIGH  PE-PUT-POLICY" in out
+
+
+def test_update_trust_policy_conditional_output_is_unconfirmed(capsys):
+    assert main(["analyze", UPDATE_TRUST_CONDITIONAL, "--fail-on-finding"]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 0 confirmed, 1 unconfirmed" in out
+    assert "UNCONFIRMED  PE-UPDATE-TRUST-POLICY" in out
+    assert "user:alice -> role:admin-role" in out

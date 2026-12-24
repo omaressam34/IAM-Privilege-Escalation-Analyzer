@@ -11,6 +11,7 @@ from .base import Rule
 from .create_policy_version import CreatePolicyVersionRule
 from .passrole_lambda import PassRoleLambdaRule
 from .put_policy import PutPolicyRule
+from .update_trust_policy import UpdateTrustPolicyRule
 
 RULES: tuple[Rule, ...] = (
     PassRoleLambdaRule(),
@@ -19,6 +20,7 @@ RULES: tuple[Rule, ...] = (
     AttachPolicyRule(),
     PutPolicyRule(),
     AddUserToGroupRule(),
+    UpdateTrustPolicyRule(),
 )
 
 
