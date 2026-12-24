@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "UpdateFunctionCode scenario; see 080-update-function-code-no-update/README.md and corpus/INDEX.md."
+}

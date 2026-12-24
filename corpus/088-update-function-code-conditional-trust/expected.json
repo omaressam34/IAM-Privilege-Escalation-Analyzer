@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": true,
+  "provenance": "original",
+  "notes": "UpdateFunctionCode scenario; see 088-update-function-code-conditional-trust/README.md and corpus/INDEX.md."
+}

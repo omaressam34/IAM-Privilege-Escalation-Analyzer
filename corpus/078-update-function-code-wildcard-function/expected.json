@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:bob",
+      "target": "role:lambda-admin",
+      "rule": "PE-UPDATE-FUNCTION-CODE",
+      "path": [
+        "user:bob",
+        "role:lambda-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "UpdateFunctionCode scenario; see 078-update-function-code-wildcard-function/README.md and corpus/INDEX.md."
+}

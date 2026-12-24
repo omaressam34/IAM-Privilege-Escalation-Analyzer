@@ -1,0 +1,70 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "083-update-function-code-not-admin",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "judy": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "UpdateFunctionCode",
+              "Effect": "Allow",
+              "Action": "lambda:UpdateFunctionCode",
+              "Resource": "arn:aws:lambda:us-east-1:111122223333:function:reports"
+            },
+            {
+              "Sid": "InvokeFunction",
+              "Effect": "Allow",
+              "Action": "lambda:InvokeFunction",
+              "Resource": "arn:aws:lambda:us-east-1:111122223333:function:reports"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "lambda-readonly": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "LambdaTrust",
+            "Effect": "Allow",
+            "Principal": {
+              "Service": "lambda.amazonaws.com"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "reader": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadBucket",
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": "arn:aws:s3:::ops-bucket/*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {},
+  "functions": {
+    "reports": {
+      "role": "lambda-readonly"
+    }
+  }
+}

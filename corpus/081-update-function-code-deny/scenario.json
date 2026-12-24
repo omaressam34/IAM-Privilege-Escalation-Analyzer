@@ -1,0 +1,81 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "081-update-function-code-deny",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "grace": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "UpdateFunctionCode",
+              "Effect": "Allow",
+              "Action": "lambda:UpdateFunctionCode",
+              "Resource": "arn:aws:lambda:us-east-1:111122223333:function:reports"
+            },
+            {
+              "Sid": "InvokeFunction",
+              "Effect": "Allow",
+              "Action": "lambda:InvokeFunction",
+              "Resource": "arn:aws:lambda:us-east-1:111122223333:function:reports"
+            }
+          ]
+        },
+        "deny": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyUpdateFunctionCode",
+              "Effect": "Deny",
+              "Action": "lambda:UpdateFunctionCode",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "lambda-admin": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "LambdaTrust",
+            "Effect": "Allow",
+            "Principal": {
+              "Service": "lambda.amazonaws.com"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {},
+  "functions": {
+    "reports": {
+      "role": "lambda-admin"
+    }
+  }
+}

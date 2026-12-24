@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "role:ops-role",
+      "target": "role:lambda-admin",
+      "rule": "PE-UPDATE-FUNCTION-CODE",
+      "path": [
+        "role:ops-role",
+        "role:lambda-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "UpdateFunctionCode scenario; see 085-update-function-code-role-caller/README.md and corpus/INDEX.md."
+}

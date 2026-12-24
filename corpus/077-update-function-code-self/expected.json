@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:lambda-admin",
+      "rule": "PE-UPDATE-FUNCTION-CODE",
+      "path": [
+        "user:alice",
+        "role:lambda-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "UpdateFunctionCode scenario; see 077-update-function-code-self/README.md and corpus/INDEX.md."
+}

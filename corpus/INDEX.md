@@ -82,6 +82,18 @@ Offline account snapshots with human-written ground-truth labels.
 | [074](074-passrole-ec2-role-caller/README.md) | A role passes an admin EC2 role to an instance | **escalation** (`role:ops-role` → `role:ec2-admin`) | original | `PE-PASSROLE-EC2` (role caller) |
 | [075](075-passrole-ec2-boundary/README.md) | Permission boundary blocks ec2:RunInstances | no escalation | original | `PE-PASSROLE-EC2` (boundary filters launch) |
 | [076](076-passrole-ec2-not-admin/README.md) | Passed EC2 role is not admin-equivalent | no escalation | original | `PE-PASSROLE-EC2` (target role not privileged) |
+| [077](077-update-function-code-self/README.md) | Update a Lambda function's code backed by an admin role | **escalation** (`user:alice` → `role:lambda-admin`) | original | `PE-UPDATE-FUNCTION-CODE` (update code + invoke) |
+| [078](078-update-function-code-wildcard-function/README.md) | UpdateFunctionCode on a wildcard function ARN | **escalation** (`user:bob` → `role:lambda-admin`) | original | `PE-UPDATE-FUNCTION-CODE` (wildcard function ARN) |
+| [079](079-update-function-code-no-invoke/README.md) | UpdateFunctionCode without lambda:InvokeFunction | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (invoke step denied) |
+| [080](080-update-function-code-no-update/README.md) | lambda:InvokeFunction without lambda:UpdateFunctionCode | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (update step denied) |
+| [081](081-update-function-code-deny/README.md) | UpdateFunctionCode allow overridden by an explicit Deny | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (explicit deny) |
+| [082](082-update-function-code-conditional/README.md) | UpdateFunctionCode behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-UPDATE-FUNCTION-CODE` (UNKNOWN condition → unconfirmed) |
+| [083](083-update-function-code-not-admin/README.md) | Function execution role is not admin-equivalent | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (target role not privileged) |
+| [084](084-update-function-code-untrusted/README.md) | Function role does not trust lambda.amazonaws.com | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (service trust missing) |
+| [085](085-update-function-code-role-caller/README.md) | A role updates the code of an admin-backed function | **escalation** (`role:ops-role` → `role:lambda-admin`) | original | `PE-UPDATE-FUNCTION-CODE` (role caller) |
+| [086](086-update-function-code-boundary/README.md) | Permission boundary blocks lambda:InvokeFunction | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (boundary filters invoke) |
+| [087](087-update-function-code-other-function/README.md) | Update permissions scoped to a different, non-admin function | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (function ARN scoping) |
+| [088](088-update-function-code-conditional-trust/README.md) | Function role's Lambda trust policy has an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-UPDATE-FUNCTION-CODE` (UNKNOWN trust condition → unconfirmed) |
 
 ## Scenario file format
 
