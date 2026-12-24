@@ -60,6 +60,17 @@ Offline account snapshots with human-written ground-truth labels.
 | [052](052-add-user-to-group-boundary/README.md) | Permission boundary blocks the result of joining an admin group | no escalation | original | `PE-ADD-USER-TO-GROUP` (post-addition boundary check) |
 | [053](053-add-user-to-group-conditional/README.md) | AddUserToGroup behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-ADD-USER-TO-GROUP` (UNKNOWN condition → unconfirmed) |
 | [054](054-add-user-to-group-role-caller/README.md) | A role has AddUserToGroup on an admin group | no escalation | original | `PE-ADD-USER-TO-GROUP` (roles cannot be group members) |
+| [055](055-update-trust-policy-self/README.md) | Rewrite an admin role's trust policy and assume it | **escalation** (`user:alice` → `role:admin-role`) | original | `PE-UPDATE-TRUST-POLICY` (self-rewrite trust) |
+| [056](056-update-trust-policy-no-assume-permission/README.md) | UpdateAssumeRolePolicy without sts:AssumeRole | no escalation | original | `PE-UPDATE-TRUST-POLICY` (identity sts:AssumeRole required) |
+| [057](057-update-trust-policy-deny-assume/README.md) | UpdateAssumeRolePolicy allow overridden by an explicit Deny on sts:AssumeRole | no escalation | original | `PE-UPDATE-TRUST-POLICY` (DENY on assume) |
+| [058](058-update-trust-policy-deny-update/README.md) | Rewriting the trust policy is explicitly denied | no escalation | original | `PE-UPDATE-TRUST-POLICY` (DENY on update) |
+| [059](059-update-trust-policy-conditional/README.md) | UpdateAssumeRolePolicy behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-UPDATE-TRUST-POLICY` (UNKNOWN condition → unconfirmed) |
+| [060](060-update-trust-policy-chain/README.md) | Rewrite trust of a non-privileged role that can escalate itself | **escalation** (`user:bob` → `role:ops-role` → `admin-equivalent`) | original | `PE-UPDATE-TRUST-POLICY` chained with `PE-PUT-POLICY` |
+| [061](061-update-trust-policy-already-trusted/README.md) | Caller is already trusted by the role | **escalation** (`user:carol` → `role:admin-role`) | original | `PE-ASSUME-ROLE` (rule skips roles whose trust already allows the caller) |
+| [062](062-update-trust-policy-role-caller/README.md) | A role rewrites another role's trust policy and assumes it | **escalation** (`role:ops-role` → `role:admin-role`) | original | `PE-UPDATE-TRUST-POLICY` (role caller) |
+| [063](063-update-trust-policy-not-admin/README.md) | Rewriting trust of a role that is not admin-equivalent | no escalation | original | `PE-UPDATE-TRUST-POLICY` (target role has no path to admin) |
+| [064](064-update-trust-policy-boundary/README.md) | Permission boundary blocks the sts:AssumeRole step | no escalation | original | `PE-UPDATE-TRUST-POLICY` (boundary filters out assume) |
+| [065](065-update-trust-policy-assume-other-role/README.md) | UpdateAssumeRolePolicy and sts:AssumeRole scoped to different roles | no escalation | original | `PE-UPDATE-TRUST-POLICY` (assume allow scoped to another role) |
 
 ## Scenario file format
 

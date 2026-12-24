@@ -1,0 +1,73 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "064-update-trust-policy-boundary",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "erin": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "RewriteTrustAndAssume",
+              "Effect": "Allow",
+              "Action": [
+                "iam:UpdateAssumeRolePolicy",
+                "sts:AssumeRole"
+              ],
+              "Resource": "arn:aws:iam::111122223333:role/admin-role"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [],
+      "boundary": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "BoundaryUpdateTrustOnly",
+            "Effect": "Allow",
+            "Action": "iam:UpdateAssumeRolePolicy",
+            "Resource": "*"
+          }
+        ]
+      }
+    }
+  },
+  "groups": {},
+  "roles": {
+    "admin-role": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "OtherAccount",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::999988887777:root"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}

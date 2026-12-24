@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:admin-role",
+      "rule": "PE-UPDATE-TRUST-POLICY",
+      "path": [
+        "user:alice",
+        "role:admin-role"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "UpdateAssumeRolePolicy scenario; see 055-update-trust-policy-self/README.md and corpus/INDEX.md."
+}

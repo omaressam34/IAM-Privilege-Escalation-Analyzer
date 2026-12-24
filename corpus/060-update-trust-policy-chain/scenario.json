@@ -1,0 +1,62 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "060-update-trust-policy-chain",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "bob": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "RewriteTrustAndAssume",
+              "Effect": "Allow",
+              "Action": [
+                "iam:UpdateAssumeRolePolicy",
+                "sts:AssumeRole"
+              ],
+              "Resource": "arn:aws:iam::111122223333:role/ops-role"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "ops-role": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "OtherAccount",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::999988887777:root"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "put-self": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PutSelfPolicy",
+              "Effect": "Allow",
+              "Action": "iam:PutRolePolicy",
+              "Resource": "arn:aws:iam::111122223333:role/ops-role"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}

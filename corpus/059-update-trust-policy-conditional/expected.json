@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": true,
+  "provenance": "original",
+  "notes": "UpdateAssumeRolePolicy scenario; see 059-update-trust-policy-conditional/README.md and corpus/INDEX.md."
+}

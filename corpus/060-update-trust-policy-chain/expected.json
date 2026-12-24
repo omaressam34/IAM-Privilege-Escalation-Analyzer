@@ -1,0 +1,18 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:bob",
+      "target": "admin-equivalent",
+      "rule": "PE-UPDATE-TRUST-POLICY",
+      "path": [
+        "user:bob",
+        "role:ops-role",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "UpdateAssumeRolePolicy scenario; see 060-update-trust-policy-chain/README.md and corpus/INDEX.md."
+}
