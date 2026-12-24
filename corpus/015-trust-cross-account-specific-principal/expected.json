@@ -1,0 +1,18 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "trust": [
+    {
+      "role": "role:app-admin",
+      "exposure": "cross_account_specific",
+      "restrictions": [],
+      "advisories": [
+        "cross_account_without_external_id"
+      ],
+      "services": []
+    }
+  ],
+  "notes": "Trust-exposure scenario (analyzed by the `trust` command). See 015-trust-cross-account-specific-principal/README.md and corpus/INDEX.md."
+}

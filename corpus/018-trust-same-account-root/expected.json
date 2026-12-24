@@ -1,0 +1,16 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "trust": [
+    {
+      "role": "role:internal-admin",
+      "exposure": "same_account",
+      "restrictions": [],
+      "advisories": [],
+      "services": []
+    }
+  ],
+  "notes": "Trust-exposure scenario (analyzed by the `trust` command). See 018-trust-same-account-root/README.md and corpus/INDEX.md."
+}

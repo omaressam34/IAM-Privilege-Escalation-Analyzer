@@ -1,0 +1,21 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "trust": [
+    {
+      "role": "role:wildcard-admin",
+      "exposure": "cross_account_wildcard",
+      "restrictions": [
+        "aws:PrincipalArn=arn:aws:iam::999988887777:role/ci-*"
+      ],
+      "advisories": [
+        "cross_account_without_external_id",
+        "wildcard_principal_arn_condition"
+      ],
+      "services": []
+    }
+  ],
+  "notes": "Trust-exposure scenario (analyzed by the `trust` command). See 014-trust-wildcard-principal-arn/README.md and corpus/INDEX.md."
+}

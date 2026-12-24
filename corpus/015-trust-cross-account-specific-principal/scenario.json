@@ -1,0 +1,41 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "015-trust-cross-account-specific-principal",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {},
+  "groups": {},
+  "roles": {
+    "app-admin": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "DeployerRole",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::999988887777:role/deployer"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}

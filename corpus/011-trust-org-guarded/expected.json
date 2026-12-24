@@ -1,0 +1,18 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "trust": [
+    {
+      "role": "role:org-admin",
+      "exposure": "guarded",
+      "restrictions": [
+        "aws:PrincipalOrgID=o-example123"
+      ],
+      "advisories": [],
+      "services": []
+    }
+  ],
+  "notes": "Trust-exposure scenario (analyzed by the `trust` command). See 011-trust-org-guarded/README.md and corpus/INDEX.md."
+}

@@ -1,0 +1,18 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "trust": [
+    {
+      "role": "role:vendor-admin",
+      "exposure": "cross_account_specific",
+      "restrictions": [
+        "sts:ExternalId=vendor-123"
+      ],
+      "advisories": [],
+      "services": []
+    }
+  ],
+  "notes": "Trust-exposure scenario (analyzed by the `trust` command). See 013-trust-cross-account-external-id/README.md and corpus/INDEX.md."
+}

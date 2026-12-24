@@ -1,0 +1,16 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "trust": [
+    {
+      "role": "role:public-admin",
+      "exposure": "public",
+      "restrictions": [],
+      "advisories": [],
+      "services": []
+    }
+  ],
+  "notes": "Trust-exposure scenario (analyzed by the `trust` command). See 010-trust-public/README.md and corpus/INDEX.md."
+}

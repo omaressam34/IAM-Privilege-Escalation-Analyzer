@@ -1,0 +1,20 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "trust": [
+    {
+      "role": "role:events-role",
+      "exposure": "none",
+      "restrictions": [
+        "aws:SourceAccount=111122223333"
+      ],
+      "advisories": [],
+      "services": [
+        "events.amazonaws.com"
+      ]
+    }
+  ],
+  "notes": "Trust-exposure scenario (analyzed by the `trust` command). See 017-trust-service-with-source-account/README.md and corpus/INDEX.md."
+}

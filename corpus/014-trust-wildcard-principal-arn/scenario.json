@@ -1,0 +1,46 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "014-trust-wildcard-principal-arn",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {},
+  "groups": {},
+  "roles": {
+    "wildcard-admin": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "CiRolesOnly",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::999988887777:root"
+            },
+            "Action": "sts:AssumeRole",
+            "Condition": {
+              "StringLike": {
+                "aws:PrincipalArn": "arn:aws:iam::999988887777:role/ci-*"
+              }
+            }
+          }
+        ]
+      },
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}

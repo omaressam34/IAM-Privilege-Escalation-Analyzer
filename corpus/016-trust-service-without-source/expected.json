@@ -1,0 +1,20 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "trust": [
+    {
+      "role": "role:service-role",
+      "exposure": "none",
+      "restrictions": [],
+      "advisories": [
+        "service_trust_without_source_conditions"
+      ],
+      "services": [
+        "events.amazonaws.com"
+      ]
+    }
+  ],
+  "notes": "Trust-exposure scenario (analyzed by the `trust` command). See 016-trust-service-without-source/README.md and corpus/INDEX.md."
+}
