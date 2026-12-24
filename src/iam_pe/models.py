@@ -71,6 +71,15 @@ class Group:
 
 
 @dataclass
+class LambdaFunction:
+    """A Lambda function in the snapshot and the role it executes as."""
+
+    name: str
+    arn: str
+    role_id: str
+
+
+@dataclass
 class Account:
     schema: str
     name: str
@@ -78,3 +87,4 @@ class Account:
     region: str
     principals: dict[str, Principal] = field(default_factory=dict)
     groups: dict[str, Group] = field(default_factory=dict)
+    functions: dict[str, LambdaFunction] = field(default_factory=dict)

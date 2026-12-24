@@ -53,6 +53,7 @@ def snapshot(
     roles: dict[str, Any] | None = None,
     groups: dict[str, Any] | None = None,
     managed_policies: dict[str, Any] | None = None,
+    functions: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "schema": "iam-pe.snapshot/v1",
@@ -63,6 +64,7 @@ def snapshot(
         "groups": groups or {},
         "roles": roles or {},
         "managed_policies": managed_policies or {},
+        "functions": functions or {},
     }
 
 

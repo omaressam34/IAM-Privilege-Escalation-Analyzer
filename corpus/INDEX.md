@@ -99,7 +99,7 @@ Offline account snapshots with human-written ground-truth labels.
 
 Each scenario directory contains:
 
-- `scenario.json` — offline account snapshot (`iam-pe.snapshot/v1`). Policy documents are raw AWS policy JSON.
+- `scenario.json` — offline account snapshot (`iam-pe.snapshot/v1`). Policy documents are raw AWS policy JSON. Since scenarios 077–088 the snapshot may include an optional `functions` object mapping a Lambda function name to `{ "role": "<role name>" }` (used by `PE-UPDATE-FUNCTION-CODE`).
 - `expected.json` — ground truth:
   - `escalation` (bool) — is there at least one *confirmed* escalation path?
   - `confirmed_paths` — list of `{source, target, rule}` expected in the report (empty when `escalation` is `false`). Optional `path` lists the node IDs in order (used for multi-hop paths). `target` is normally the ID of a privileged principal (`user:...` / `role:...`); for self-escalation findings it is the virtual terminal node `admin-equivalent`, meaning the source principal itself gains admin-equivalent permissions.

@@ -13,11 +13,11 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- eight escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
-  `PE-ASSUME-ROLE`, `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY`,
-  `PE-PUT-POLICY`, `PE-ADD-USER-TO-GROUP` and `PE-UPDATE-TRUST-POLICY` — run
-  end-to-end: snapshot JSON → evaluator → rules → graph → multi-hop path search
-  → report (text / JSON / Mermaid);
+- nine escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
+  `PE-UPDATE-FUNCTION-CODE`, `PE-ASSUME-ROLE`, `PE-CREATE-POLICY-VERSION`,
+  `PE-ATTACH-POLICY`, `PE-PUT-POLICY`, `PE-ADD-USER-TO-GROUP` and
+  `PE-UPDATE-TRUST-POLICY` — run end-to-end: snapshot JSON → evaluator → rules
+  → graph → multi-hop path search → report (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
   `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
   logic;
@@ -77,6 +77,14 @@ group's own policies in `Account.groups[<name>]` (`Group(name, policies)`, with
 inline and managed policies keyed exactly as in `group_policies`), so a rule
 can evaluate what joining a group would grant even when the group has no
 members today (`PE-ADD-USER-TO-GROUP`, scenarios 047–054).
+
+The snapshot may also include an optional `functions` object mapping a Lambda
+function name to `{ "role": "<role name>" }`. The loader validates that `role`
+is a non-empty string naming a role present in the snapshot, computes the
+function ARN `arn:aws:lambda:<region>:<account>:function:<name>` and stores
+`Account.functions[<name>]` as `LambdaFunction(name, arn, role_id)` (used by
+`PE-UPDATE-FUNCTION-CODE`, scenarios 077–088). Snapshots without `functions`
+load with an empty mapping.
 
 ## Evaluation semantics
 
@@ -250,6 +258,59 @@ restrict `ec2:RunInstances`.
   this rule (same limitation as `PE-PASSROLE-LAMBDA`).
 - Only the `ec2.amazonaws.com` service principal is considered, and self-PassRole
   is skipped.
+
+## Rule: `PE-UPDATE-FUNCTION-CODE`
+
+"Update a Lambda function's code to run with a privileged role."
+
+For every principal `P` (user or role), every role `R` with `R != P` that is
+admin-equivalent and is the execution role of at least one function in
+`Account.functions`, and every such function `F` (sorted by name):
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | `P` may replace `F`'s code | `evaluate(P, "lambda:UpdateFunctionCode", F.arn)` |
+| 2 | `P` may invoke `F` | `evaluate(P, "lambda:InvokeFunction", F.arn)` |
+| 3 | `R` trusts `lambda.amazonaws.com` | `service_can_assume(R, "lambda.amazonaws.com")` |
+
+- All three steps `ALLOW` → confirmed edge `P -> R` with every step's evidence
+  (scenario 077 exact ARN, scenario 078 wildcard function ARN, scenario 085
+  role caller).
+- Any step `DENY` → that function is disqualified for the pair (scenarios 079,
+  080, 081, 084, 086, 087).
+- If no function yields a confirmed chain, the first function in sorted name
+  order with no `DENY` but at least one `UNKNOWN` step is reported as an
+  unconfirmed edge `P -> R` (scenario 082 for a conditional update; scenario
+  088 for a conditional `lambda.amazonaws.com` trust statement).
+- One witness per `(P, R)` pair: candidates are functions backed by the same
+  role in sorted name order; the first confirmed one wins, otherwise the first
+  unconfirmed one. A denied earlier function does not block a later allowed one
+  (unit test).
+- Like the PassRole rules, only admin-equivalent execution roles are reported
+  (scenario 083) and self (`P == R`) is skipped.
+
+Remediation text for findings: restrict `lambda:UpdateFunctionCode` and
+`lambda:InvokeFunction` to function maintainers, keep deployment permissions
+separate from execution roles, and avoid admin-equivalent roles on functions
+whose code less-privileged principals can change.
+
+### Known limitations of this rule
+
+- Functions exist only in the snapshot's optional `functions` map; the function
+  ARN is the path-less `arn:aws:lambda:<region>:<account>:function:<name>`.
+  Versions, aliases, qualifiers and function URLs are not modeled.
+- Existing triggers and event sources are not modeled: the rule requires
+  `lambda:InvokeFunction`. A principal with only `lambda:UpdateFunctionCode`
+  on a function that is invoked by a trigger could escalate in AWS without that
+  permission; such cases are not flagged.
+- Only admin-equivalent execution roles are reported; a non-privileged function
+  role is not turned into a graph edge, so chains through it are not found by
+  this rule.
+- The execution role must trust `lambda.amazonaws.com`; a conditional trust
+  statement makes the chain unconfirmed.
+- Self (`P == R`) is skipped, and when several functions share the same
+  privileged role only one witness edge/finding per `(caller, role)` is
+  reported.
 
 ## Rule: `PE-ASSUME-ROLE`
 
@@ -786,10 +847,11 @@ Rules:
    `iam:UpdateAssumeRolePolicy` (`PE-UPDATE-TRUST-POLICY`, scenarios 055–065,
    pre-implementation commit `ea40fc6`),
    PassRole + EC2 (`PE-PASSROLE-EC2`, scenarios 066–076, pre-implementation
-   commit `a588e38`, ARN typo fixed in `bb911d2`)~~ Done. Remaining:
+   commit `a588e38`, ARN typo fixed in `bb911d2`),
+   `lambda:UpdateFunctionCode` (`PE-UPDATE-FUNCTION-CODE`, scenarios 077–088,
+   pre-implementation commit `f699192`)~~ Done. Remaining:
    `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
-   schema), `lambda:UpdateFunctionCode`, `iam:CreateAccessKey` /
-   `iam:UpdateLoginProfile`.
+   schema), `iam:CreateAccessKey` / `iam:UpdateLoginProfile`.
 6. Conditions on demand: implement operators as scenarios require them.
 7. Benchmark harness + results.
 8. README with measured results only.

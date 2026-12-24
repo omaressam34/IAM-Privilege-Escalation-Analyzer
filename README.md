@@ -4,9 +4,11 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: eight rules + trust-exposure analysis implemented.**
+> **Status: nine rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-PASSROLE-EC2` (`iam:PassRole` + EC2 → privileged role),
+> `PE-UPDATE-FUNCTION-CODE` (replace a Lambda function's code and invoke it to
+> run as its privileged execution role),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
 > version to gain admin-equivalent permissions), `PE-ATTACH-POLICY` (attach
@@ -147,7 +149,9 @@ Findings: 1 confirmed, 0 unconfirmed
 ## How it works
 
 1. **Load** an offline snapshot (`iam-pe.snapshot/v1`) — users, groups, roles,
-   trust policies, managed/inline policies, optional permission boundaries.
+   trust policies, managed/inline policies, optional permission boundaries, and
+   optional Lambda functions (`functions`: function name → `{ "role": "<role
+   name>" }`).
 2. **Evaluate** each required action with a three-valued evaluator:
    `ALLOW` / `DENY` / `UNKNOWN`. Explicit deny wins; permission boundaries
    filter; conditions that are not implemented (or lack a known context value)
@@ -161,6 +165,10 @@ Findings: 1 confirmed, 0 unconfirmed
      admin-equivalent, `P` may `iam:PassRole` on `R`, `P` may
      `ec2:RunInstances` on `arn:aws:ec2:<region>:<account>:instance/*`, and `R`
      trusts `ec2.amazonaws.com`.
+   - `PE-UPDATE-FUNCTION-CODE`: for a principal `P` and a Lambda function `F`
+     listed in the snapshot with admin-equivalent execution role `R` —
+     `P` may `lambda:UpdateFunctionCode` and `lambda:InvokeFunction` on `F`'s
+     ARN, and `R` trusts `lambda.amazonaws.com`. Edges point to `R`.
    - `PE-ASSUME-ROLE`: for a principal `P` and a role `R` — `P`'s identity
      policy allows `sts:AssumeRole` on `R`, and `R`'s trust policy allows `P`
      to assume it. Edges are emitted for every role `R` (not only privileged
@@ -352,6 +360,18 @@ the rules it tests (see git history), and labels are frozen
 | [074](corpus/074-passrole-ec2-role-caller/README.md) | A role passes an admin EC2 role to an instance | escalation (`role:ops-role` → `role:ec2-admin`) |
 | [075](corpus/075-passrole-ec2-boundary/README.md) | Permission boundary blocks ec2:RunInstances | no escalation |
 | [076](corpus/076-passrole-ec2-not-admin/README.md) | Passed EC2 role is not admin-equivalent | no escalation |
+| [077](corpus/077-update-function-code-self/README.md) | Update a Lambda function's code backed by an admin role | escalation (`user:alice` → `role:lambda-admin`) |
+| [078](corpus/078-update-function-code-wildcard-function/README.md) | UpdateFunctionCode on a wildcard function ARN | escalation (`user:bob` → `role:lambda-admin`) |
+| [079](corpus/079-update-function-code-no-invoke/README.md) | UpdateFunctionCode without lambda:InvokeFunction | no escalation |
+| [080](corpus/080-update-function-code-no-update/README.md) | lambda:InvokeFunction without lambda:UpdateFunctionCode | no escalation |
+| [081](corpus/081-update-function-code-deny/README.md) | UpdateFunctionCode allow overridden by an explicit Deny | no escalation |
+| [082](corpus/082-update-function-code-conditional/README.md) | UpdateFunctionCode behind an unresolved condition | unconfirmed chain |
+| [083](corpus/083-update-function-code-not-admin/README.md) | Function execution role is not admin-equivalent | no escalation |
+| [084](corpus/084-update-function-code-untrusted/README.md) | Function role does not trust lambda.amazonaws.com | no escalation |
+| [085](corpus/085-update-function-code-role-caller/README.md) | A role updates the code of an admin-backed function | escalation (`role:ops-role` → `role:lambda-admin`) |
+| [086](corpus/086-update-function-code-boundary/README.md) | Permission boundary blocks lambda:InvokeFunction | no escalation |
+| [087](corpus/087-update-function-code-other-function/README.md) | Update permissions scoped to a different, non-admin function | no escalation |
+| [088](corpus/088-update-function-code-conditional-trust/README.md) | Function role's Lambda trust policy has an unresolved condition | unconfirmed chain |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
@@ -457,6 +477,19 @@ exist. Planned comparisons and methodology are in
   existing profiles). Like `PE-PASSROLE-LAMBDA`, only admin-equivalent target
   roles are reported (a passed non-privileged role is not chained) and
   self-PassRole (`P == R`) is skipped.
+- `PE-UPDATE-FUNCTION-CODE`: functions are only known from the optional
+  `functions` map in the snapshot (name → execution role); the probe uses the
+  path-less function ARN `arn:aws:lambda:<region>:<account>:function:<name>`
+  (versions, aliases, qualifiers and function URLs are not modeled). The chain
+  requires both `lambda:UpdateFunctionCode` and `lambda:InvokeFunction` on that
+  ARN: existing triggers or event sources that might invoke a replaced function
+  without an explicit invoke call are not represented in the snapshot schema,
+  so an update-only principal on a triggered function is not flagged. Like the
+  PassRole rules, only admin-equivalent execution roles are reported (a
+  non-privileged function role is not turned into a graph edge) and the
+  execution role must trust `lambda.amazonaws.com`; self (`P == R`) is skipped.
+  When several functions share the same privileged execution role, one witness
+  edge/finding per (caller, role) is reported in sorted function-name order.
 - No SCPs, session policies or resource-based policies beyond trust policies.
 - No AWS credentials, no API calls, no exploitation.
 
@@ -474,7 +507,7 @@ src/iam_pe/            package (runtime: standard library only)
   rules/               escalation rules (one module per rule: passrole_lambda.py,
                        assume_role.py, create_policy_version.py, attach_policy.py,
                        put_policy.py, add_user_to_group.py, update_trust_policy.py,
-                       passrole_ec2.py)
+                       passrole_ec2.py, update_function_code.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface

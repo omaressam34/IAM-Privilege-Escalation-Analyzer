@@ -74,6 +74,7 @@ def test_list_rules(capsys):
     assert "PE-ADD-USER-TO-GROUP" in out
     assert "PE-UPDATE-TRUST-POLICY" in out
     assert "PE-PASSROLE-EC2" in out
+    assert "PE-UPDATE-FUNCTION-CODE" in out
 
 
 def test_missing_file_returns_error(capsys):
@@ -255,3 +256,25 @@ def test_passrole_ec2_conditional_output_is_unconfirmed(capsys):
     assert "Findings: 0 confirmed, 1 unconfirmed" in out
     assert "UNCONFIRMED  PE-PASSROLE-EC2" in out
     assert "user:alice -> role:ec2-admin" in out
+
+
+UPDATE_FUNCTION_SELF = str(CORPUS_DIR / "077-update-function-code-self" / "scenario.json")
+UPDATE_FUNCTION_CONDITIONAL = str(CORPUS_DIR / "082-update-function-code-conditional" / "scenario.json")
+
+
+def test_update_function_code_text_output(capsys):
+    assert main(["analyze", UPDATE_FUNCTION_SELF, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-UPDATE-FUNCTION-CODE" in out
+    assert "user:alice -> role:lambda-admin" in out
+    assert "lambda:UpdateFunctionCode on arn:aws:lambda:us-east-1:111122223333:function:reports" in out
+    assert "role:lambda-admin trusts lambda.amazonaws.com" in out
+
+
+def test_update_function_code_conditional_output_is_unconfirmed(capsys):
+    assert main(["analyze", UPDATE_FUNCTION_CONDITIONAL, "--fail-on-finding"]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 0 confirmed, 1 unconfirmed" in out
+    assert "UNCONFIRMED  PE-UPDATE-FUNCTION-CODE" in out
+    assert "user:ivan -> role:lambda-admin" in out

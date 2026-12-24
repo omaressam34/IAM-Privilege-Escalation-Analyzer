@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .models import Account, Group, PolicyDocument, Principal, Statement
+from .models import Account, Group, LambdaFunction, PolicyDocument, Principal, Statement
 
 SNAPSHOT_SCHEMA = "iam-pe.snapshot/v1"
 
@@ -231,6 +231,26 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
             principal.trust_policy = parse_policy(trust, f"trust:{principal.id}", is_trust=True)
         principals[principal.id] = principal
 
+    functions_raw = data.get("functions") or {}
+    if not isinstance(functions_raw, dict):
+        raise SnapshotError(f"{source}: 'functions' must be an object")
+    functions: dict[str, LambdaFunction] = {}
+    for function_name, function_def in functions_raw.items():
+        where = f"{source}: function {function_name!r}"
+        if not isinstance(function_def, dict):
+            raise SnapshotError(f"{where} must be an object")
+        role_name = function_def.get("role")
+        if not isinstance(role_name, str) or not role_name:
+            raise SnapshotError(f"{where}: 'role' must be a non-empty string")
+        role_id = f"role:{role_name}"
+        if role_id not in principals:
+            raise SnapshotError(f"{where}: references unknown role {role_name!r}")
+        functions[function_name] = LambdaFunction(
+            name=function_name,
+            arn=f"arn:aws:lambda:{data['region']}:{account_id}:function:{function_name}",
+            role_id=role_id,
+        )
+
     return Account(
         schema=schema,
         name=data["name"],
@@ -238,4 +258,5 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
         region=data["region"],
         principals=principals,
         groups=groups,
+        functions=functions,
     )
