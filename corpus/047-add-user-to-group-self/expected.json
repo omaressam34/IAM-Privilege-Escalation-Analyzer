@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "admin-equivalent",
+      "rule": "PE-ADD-USER-TO-GROUP",
+      "path": [
+        "user:alice",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "AddUserToGroup scenario; see 047-add-user-to-group-self/README.md and corpus/INDEX.md."
+}

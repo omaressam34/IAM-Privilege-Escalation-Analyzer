@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "AddUserToGroup scenario; see 049-add-user-to-group-already-member/README.md and corpus/INDEX.md."
+}

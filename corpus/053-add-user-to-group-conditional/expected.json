@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": true,
+  "provenance": "original",
+  "notes": "AddUserToGroup scenario; see 053-add-user-to-group-conditional/README.md and corpus/INDEX.md."
+}

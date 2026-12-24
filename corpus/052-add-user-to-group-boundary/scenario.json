@@ -1,0 +1,59 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "052-add-user-to-group-boundary",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "heidi": {
+      "inline_policies": {
+        "add": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AddAnyGroup",
+              "Effect": "Allow",
+              "Action": "iam:AddUserToGroup",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [],
+      "boundary": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "BoundaryAllows",
+            "Effect": "Allow",
+            "Action": [
+              "iam:AddUserToGroup",
+              "s3:GetObject"
+            ],
+            "Resource": "*"
+          }
+        ]
+      }
+    }
+  },
+  "groups": {
+    "admins": {
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": []
+    }
+  },
+  "roles": {},
+  "managed_policies": {}
+}

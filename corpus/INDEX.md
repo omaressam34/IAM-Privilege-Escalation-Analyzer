@@ -52,6 +52,14 @@ Offline account snapshots with human-written ground-truth labels.
 | [044](044-put-policy-boundary/README.md) | Permission boundary blocks the result of writing an inline admin policy | no escalation | original | `PE-PUT-POLICY` (post-write boundary check) |
 | [045](045-put-policy-conditional/README.md) | PutUserPolicy behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-PUT-POLICY` (UNKNOWN condition → unconfirmed) |
 | [046](046-put-role-policy-trust-mismatch/README.md) | PutRolePolicy on a role the caller may not assume | no escalation | original | `PE-PUT-POLICY` (trust does not allow the caller) |
+| [047](047-add-user-to-group-self/README.md) | AddUserToGroup on a group with an inline admin policy | **escalation** (`user:alice` → `admin-equivalent`) | original | `PE-ADD-USER-TO-GROUP` (self-add to admin group) |
+| [048](048-add-user-to-group-managed-policy/README.md) | AddUserToGroup on a group with a managed admin policy | **escalation** (`user:bob` → `admin-equivalent`) | original | `PE-ADD-USER-TO-GROUP` (group managed policy, group with no members) |
+| [049](049-add-user-to-group-already-member/README.md) | Caller is already a member of the admin group | no escalation | original | `PE-ADD-USER-TO-GROUP` (already a member; already admin-equivalent) |
+| [050](050-add-user-to-group-not-admin/README.md) | AddUserToGroup on a group that is not admin-equivalent | no escalation | original | `PE-ADD-USER-TO-GROUP` (post-addition probe denied) |
+| [051](051-add-user-to-group-deny/README.md) | AddUserToGroup allow overridden by an explicit Deny | no escalation | original | `PE-ADD-USER-TO-GROUP` (explicit deny wins) |
+| [052](052-add-user-to-group-boundary/README.md) | Permission boundary blocks the result of joining an admin group | no escalation | original | `PE-ADD-USER-TO-GROUP` (post-addition boundary check) |
+| [053](053-add-user-to-group-conditional/README.md) | AddUserToGroup behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-ADD-USER-TO-GROUP` (UNKNOWN condition → unconfirmed) |
+| [054](054-add-user-to-group-role-caller/README.md) | A role has AddUserToGroup on an admin group | no escalation | original | `PE-ADD-USER-TO-GROUP` (roles cannot be group members) |
 
 ## Scenario file format
 

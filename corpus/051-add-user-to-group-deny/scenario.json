@@ -1,0 +1,56 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "051-add-user-to-group-deny",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "grace": {
+      "inline_policies": {
+        "add": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AddToAdmins",
+              "Effect": "Allow",
+              "Action": "iam:AddUserToGroup",
+              "Resource": "arn:aws:iam::111122223333:group/admins"
+            }
+          ]
+        },
+        "deny": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyAddToGroup",
+              "Effect": "Deny",
+              "Action": "iam:AddUserToGroup",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {
+    "admins": {
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": []
+    }
+  },
+  "roles": {},
+  "managed_policies": {}
+}

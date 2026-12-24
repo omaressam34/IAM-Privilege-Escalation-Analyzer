@@ -1,0 +1,47 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "048-add-user-to-group-managed-policy",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "bob": {
+      "inline_policies": {
+        "add": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AddToOps",
+              "Effect": "Allow",
+              "Action": "iam:AddUserToGroup",
+              "Resource": "arn:aws:iam::111122223333:group/ops"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {
+    "ops": {
+      "inline_policies": {},
+      "managed_policies": [
+        "ops-admin"
+      ]
+    }
+  },
+  "roles": {},
+  "managed_policies": {
+    "ops-admin": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "FullAccess",
+          "Effect": "Allow",
+          "Action": "*",
+          "Resource": "*"
+        }
+      ]
+    }
+  }
+}

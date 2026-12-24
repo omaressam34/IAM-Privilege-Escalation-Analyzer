@@ -1,0 +1,50 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "053-add-user-to-group-conditional",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "ivan": {
+      "inline_policies": {
+        "add": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AddIfTeam",
+              "Effect": "Allow",
+              "Action": "iam:AddUserToGroup",
+              "Resource": "arn:aws:iam::111122223333:group/admins",
+              "Condition": {
+                "StringEquals": {
+                  "aws:PrincipalTag/team": "platform"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {
+    "admins": {
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": []
+    }
+  },
+  "roles": {},
+  "managed_policies": {}
+}

@@ -1,0 +1,58 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "054-add-user-to-group-role-caller",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {},
+  "groups": {
+    "admins": {
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": []
+    }
+  },
+  "roles": {
+    "ops-role": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AccountRoot",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::111122223333:root"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "add": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AddToAdmins",
+              "Effect": "Allow",
+              "Action": "iam:AddUserToGroup",
+              "Resource": "arn:aws:iam::111122223333:group/admins"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}
