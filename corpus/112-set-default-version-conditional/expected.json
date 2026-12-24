@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": true,
+  "provenance": "original",
+  "notes": "SetDefaultPolicyVersion scenario; see 112-set-default-version-conditional/README.md and corpus/INDEX.md."
+}

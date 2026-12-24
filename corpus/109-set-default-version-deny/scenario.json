@@ -1,0 +1,63 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "109-set-default-version-deny",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "frank": {
+      "inline_policies": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "SwitchDefaultVersion",
+            "Effect": "Allow",
+            "Action": "iam:SetDefaultPolicyVersion",
+            "Resource": "arn:aws:iam::111122223333:policy/dev-policy"
+          },
+          {
+            "Sid": "DenySwitchDefaultVersion",
+            "Effect": "Deny",
+            "Action": "iam:SetDefaultPolicyVersion",
+            "Resource": "arn:aws:iam::111122223333:policy/dev-policy"
+          }
+        ]
+      },
+      "managed_policies": [
+        "dev-policy"
+      ],
+      "groups": [],
+      "boundary": null
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {
+    "dev-policy": {
+      "default_version": "v1",
+      "versions": {
+        "v1": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadBucket",
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": "arn:aws:s3:::ops-bucket/*"
+            }
+          ]
+        },
+        "v2": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "OldAdminVersion",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

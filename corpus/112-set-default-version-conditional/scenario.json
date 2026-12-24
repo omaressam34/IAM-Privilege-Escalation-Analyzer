@@ -1,0 +1,64 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "112-set-default-version-conditional",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "judy": {
+      "inline_policies": {
+        "switcher": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "SwitchIfPlatform",
+              "Effect": "Allow",
+              "Action": "iam:SetDefaultPolicyVersion",
+              "Resource": "arn:aws:iam::111122223333:policy/dev-policy",
+              "Condition": {
+                "StringEquals": {
+                  "aws:PrincipalTag/team": "platform"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "managed_policies": [
+        "dev-policy"
+      ],
+      "groups": [],
+      "boundary": null
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {
+    "dev-policy": {
+      "default_version": "v1",
+      "versions": {
+        "v1": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadBucket",
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": "arn:aws:s3:::ops-bucket/*"
+            }
+          ]
+        },
+        "v2": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "OldAdminVersion",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

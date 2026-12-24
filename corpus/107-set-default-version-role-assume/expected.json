@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:grace",
+      "target": "admin-equivalent",
+      "rule": "PE-SET-DEFAULT-POLICY-VERSION",
+      "path": [
+        "user:grace",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "SetDefaultPolicyVersion scenario; see 107-set-default-version-role-assume/README.md and corpus/INDEX.md."
+}

@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "SetDefaultPolicyVersion scenario; see 108-set-default-version-role-trust-mismatch/README.md and corpus/INDEX.md."
+}

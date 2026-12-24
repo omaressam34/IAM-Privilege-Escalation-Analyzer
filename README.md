@@ -395,6 +395,16 @@ the rules it tests (see git history), and labels are frozen
 | [102](corpus/102-passrole-ec2-htc/README.md) | PassRole + EC2 RunInstances (Hacking The Cloud transcription) | escalation (`user:erin` → `role:ec2-admin`) |
 | [103](corpus/103-create-access-key-htc/README.md) | CreateAccessKey (Hacking The Cloud transcription) | escalation (`user:frank` → `user:admin-user`) |
 | [104](corpus/104-add-user-to-group-htc/README.md) | AddUserToGroup (Hacking The Cloud transcription) | escalation (`user:grace` → `admin-equivalent`) |
+| [105](corpus/105-set-default-version-self/README.md) | SetDefaultPolicyVersion on a policy attached to the caller | escalation (`user:alice` → `admin-equivalent`) |
+| [106](corpus/106-set-default-version-group/README.md) | SetDefaultPolicyVersion on a policy attached to the caller's group | escalation (`user:bob` → `admin-equivalent`) |
+| [107](corpus/107-set-default-version-role-assume/README.md) | SetDefaultPolicyVersion on a role's policy the caller can assume | escalation (`user:grace` → `admin-equivalent`) |
+| [108](corpus/108-set-default-version-role-trust-mismatch/README.md) | SetDefaultPolicyVersion on a role's policy without permission to assume it | no escalation |
+| [109](corpus/109-set-default-version-deny/README.md) | SetDefaultPolicyVersion allow overridden by an explicit Deny | no escalation |
+| [110](corpus/110-set-default-version-boundary/README.md) | Permission boundary blocks the resulting admin-equivalence | no escalation |
+| [111](corpus/111-set-default-version-no-admin-version/README.md) | SetDefaultPolicyVersion when no admin version exists | no escalation |
+| [112](corpus/112-set-default-version-conditional/README.md) | SetDefaultPolicyVersion behind an unresolved condition | unconfirmed chain |
+| [113](corpus/113-set-default-version-role-chain/README.md) | Role self-escalation through SetDefaultPolicyVersion, inherited by a caller | escalation (2 findings, 2 hops) |
+| [114](corpus/114-set-default-version-other-user/README.md) | SetDefaultPolicyVersion on a policy attached only to another user | no escalation |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
