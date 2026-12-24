@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "role:ops-role",
+      "target": "role:ec2-admin",
+      "rule": "PE-PASSROLE-EC2",
+      "path": [
+        "role:ops-role",
+        "role:ec2-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "PassRole+EC2 scenario; see 074-passrole-ec2-role-caller/README.md and corpus/INDEX.md."
+}

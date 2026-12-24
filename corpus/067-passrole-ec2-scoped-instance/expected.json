@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:ec2-admin",
+      "rule": "PE-PASSROLE-EC2",
+      "path": [
+        "user:alice",
+        "role:ec2-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "PassRole+EC2 scenario; see 067-passrole-ec2-scoped-instance/README.md and corpus/INDEX.md."
+}

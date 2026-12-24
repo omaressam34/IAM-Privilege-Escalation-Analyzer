@@ -1,0 +1,70 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "072-passrole-ec2-conditional",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "alice": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PassIfTeam",
+              "Effect": "Allow",
+              "Action": "iam:PassRole",
+              "Resource": "arn:aws:iam::111122223333:role/ec2-admin",
+              "Condition": {
+                "StringEquals": {
+                  "aws:PrincipalTag/team": "platform"
+                }
+              }
+            },
+            {
+              "Sid": "RunInstances",
+              "Effect": "Allow",
+              "Action": "ec2:RunInstances",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "ec2-admin": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "Ec2Trust",
+            "Effect": "Allow",
+            "Principal": {
+              "Service": "ec2.amazonaws.com"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}

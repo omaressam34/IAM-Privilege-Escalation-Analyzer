@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "PassRole+EC2 scenario; see 069-passrole-ec2-no-passrole/README.md and corpus/INDEX.md."
+}

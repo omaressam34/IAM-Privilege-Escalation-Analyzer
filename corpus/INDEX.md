@@ -71,6 +71,17 @@ Offline account snapshots with human-written ground-truth labels.
 | [063](063-update-trust-policy-not-admin/README.md) | Rewriting trust of a role that is not admin-equivalent | no escalation | original | `PE-UPDATE-TRUST-POLICY` (target role has no path to admin) |
 | [064](064-update-trust-policy-boundary/README.md) | Permission boundary blocks the sts:AssumeRole step | no escalation | original | `PE-UPDATE-TRUST-POLICY` (boundary filters out assume) |
 | [065](065-update-trust-policy-assume-other-role/README.md) | UpdateAssumeRolePolicy and sts:AssumeRole scoped to different roles | no escalation | original | `PE-UPDATE-TRUST-POLICY` (assume allow scoped to another role) |
+| [066](066-passrole-ec2-admin/README.md) | PassRole + ec2:RunInstances to an admin EC2 role | **escalation** (`user:alice` → `role:ec2-admin`) | original | `PE-PASSROLE-EC2` (PassRole via EC2) |
+| [067](067-passrole-ec2-scoped-instance/README.md) | PassRole + ec2:RunInstances scoped to instance resources | **escalation** (`user:alice` → `role:ec2-admin`) | original | `PE-PASSROLE-EC2` (instance ARN resource probe) |
+| [068](068-passrole-ec2-no-runinstances/README.md) | PassRole without ec2:RunInstances | no escalation | original | `PE-PASSROLE-EC2` (launch step denied) |
+| [069](069-passrole-ec2-no-passrole/README.md) | ec2:RunInstances without iam:PassRole | no escalation | original | `PE-PASSROLE-EC2` (PassRole step denied) |
+| [070](070-passrole-ec2-untrusted/README.md) | Target role does not trust ec2.amazonaws.com | no escalation | original | `PE-PASSROLE-EC2` (service trust missing) |
+| [071](071-passrole-ec2-deny-runinstances/README.md) | ec2:RunInstances allow overridden by an explicit Deny | no escalation | original | `PE-PASSROLE-EC2` (explicit deny) |
+| [072](072-passrole-ec2-conditional/README.md) | PassRole behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-PASSROLE-EC2` (UNKNOWN condition → unconfirmed) |
+| [073](073-passrole-ec2-runinstances-ami-only/README.md) | ec2:RunInstances scoped to an AMI resource only | no escalation | original | `PE-PASSROLE-EC2` (instance resource not covered) |
+| [074](074-passrole-ec2-role-caller/README.md) | A role passes an admin EC2 role to an instance | **escalation** (`role:ops-role` → `role:ec2-admin`) | original | `PE-PASSROLE-EC2` (role caller) |
+| [075](075-passrole-ec2-boundary/README.md) | Permission boundary blocks ec2:RunInstances | no escalation | original | `PE-PASSROLE-EC2` (boundary filters launch) |
+| [076](076-passrole-ec2-not-admin/README.md) | Passed EC2 role is not admin-equivalent | no escalation | original | `PE-PASSROLE-EC2` (target role not privileged) |
 
 ## Scenario file format
 

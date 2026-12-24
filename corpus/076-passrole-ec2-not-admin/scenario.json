@@ -1,0 +1,65 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "076-passrole-ec2-not-admin",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "frank": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PassRole",
+              "Effect": "Allow",
+              "Action": "iam:PassRole",
+              "Resource": "arn:aws:iam::111122223333:role/ec2-readonly"
+            },
+            {
+              "Sid": "RunInstances",
+              "Effect": "Allow",
+              "Action": "ec2:RunInstances",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "ec2-readonly": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "Ec2Trust",
+            "Effect": "Allow",
+            "Principal": {
+              "Service": "ec2.amazonaws.com"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "reader": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadBucket",
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": "arn:aws:s3:::ops-bucket/*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}
