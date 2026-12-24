@@ -1,0 +1,14 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:frank",
+      "target": "role:lambda-admin",
+      "rule": "PE-ASSUME-ROLE",
+      "path": ["user:frank", "role:lambda-admin"]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "lambda-admin trusts the account root principal arn:aws:iam::111122223333:root, which delegates assumption to principals in that account. frank is in that account and his identity policy allows sts:AssumeRole on lambda-admin, so he can assume the role."
+}

@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": true,
+  "provenance": "original",
+  "notes": "carol's identity policy allows sts:AssumeRole on lambda-admin and the trust policy names her, but the trust statement carries a Condition that the current evaluator cannot decide. Nothing denies the chain, so it is reported as unconfirmed, not as a confirmed finding."
+}

@@ -1,0 +1,56 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "005-assume-role-trust-mismatch",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "bob": {
+      "inline_policies": {
+        "ops": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AssumeAdminRole",
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Resource": "arn:aws:iam::111122223333:role/lambda-admin"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "lambda-admin": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {"AWS": "arn:aws:iam::111122223333:user/alice"},
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}

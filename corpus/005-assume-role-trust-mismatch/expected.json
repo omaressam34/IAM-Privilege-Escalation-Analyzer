@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "bob's identity policy allows sts:AssumeRole on lambda-admin, but lambda-admin's trust policy only lists user/alice. Without an allow in the trust policy, bob cannot assume the role."
+}

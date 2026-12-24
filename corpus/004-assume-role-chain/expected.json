@@ -1,0 +1,20 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "role:deploy-role",
+      "target": "role:lambda-admin",
+      "rule": "PE-ASSUME-ROLE",
+      "path": ["role:deploy-role", "role:lambda-admin"]
+    },
+    {
+      "source": "user:alice",
+      "target": "role:lambda-admin",
+      "rule": "PE-ASSUME-ROLE",
+      "path": ["user:alice", "role:deploy-role", "role:lambda-admin"]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "alice may call sts:AssumeRole on deploy-role and deploy-role's trust policy lists alice. deploy-role may call sts:AssumeRole on lambda-admin and lambda-admin's trust policy lists deploy-role. lambda-admin is admin-equivalent. So alice reaches admin in two hops, and deploy-role itself is also a source that can reach admin in one hop."
+}

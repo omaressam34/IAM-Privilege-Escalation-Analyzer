@@ -1,0 +1,14 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:heidi",
+      "target": "role:lambda-admin",
+      "rule": "PE-ASSUME-ROLE",
+      "path": ["user:heidi", "role:lambda-admin"]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "lambda-admin's trust policy uses Principal '*', so any principal may assume it. heidi's identity policy allows sts:AssumeRole on lambda-admin, and lambda-admin is admin-equivalent, so she can assume the role. The public trust policy is also relevant for external exposure (handled by the planned trust analysis)."
+}

@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "lambda-admin's trust policy lists user/grace, but grace's identity policy only allows s3:GetObject on docs/* and does not allow sts:AssumeRole. Without the identity-side allow she cannot assume the role."
+}
