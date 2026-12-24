@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:kate",
+      "target": "role:lambda-admin",
+      "rule": "PE-ASSUME-ROLE",
+      "path": [
+        "user:kate",
+        "role:lambda-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Attach*Policy scenario; see 037-attach-role-policy-already-privileged/README.md and corpus/INDEX.md."
+}

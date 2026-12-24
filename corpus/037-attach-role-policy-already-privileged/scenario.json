@@ -1,0 +1,70 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "037-attach-role-policy-already-privileged",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "kate": {
+      "inline_policies": {
+        "attach": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AttachToLambdaAdmin",
+              "Effect": "Allow",
+              "Action": "iam:AttachRolePolicy",
+              "Resource": "arn:aws:iam::111122223333:role/lambda-admin"
+            }
+          ]
+        },
+        "assume": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AssumeLambdaAdmin",
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Resource": "arn:aws:iam::111122223333:role/lambda-admin"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "lambda-admin": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AllowKate",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::111122223333:user/kate"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}

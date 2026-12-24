@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "role:ops-role",
+      "target": "admin-equivalent",
+      "rule": "PE-ATTACH-POLICY",
+      "path": [
+        "role:ops-role",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Attach*Policy scenario; see 031-attach-role-policy-self/README.md and corpus/INDEX.md."
+}

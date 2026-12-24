@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": true,
+  "provenance": "original",
+  "notes": "Attach*Policy scenario; see 035-attach-policy-conditional/README.md and corpus/INDEX.md."
+}

@@ -33,6 +33,16 @@ Offline account snapshots with human-written ground-truth labels.
 | [025](025-create-policy-version-boundary/README.md) | Permission boundary blocks the resulting admin-equivalence | no escalation | original | `PE-CREATE-POLICY-VERSION` (post-modification boundary check) |
 | [026](026-create-policy-version-conditional/README.md) | CreatePolicyVersion behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-CREATE-POLICY-VERSION` (UNKNOWN condition → unconfirmed) |
 | [027](027-create-policy-version-role-chain/README.md) | Role self-escalation through CreatePolicyVersion, inherited by a caller | **escalation** (2 findings, 2 hops) | original | `PE-CREATE-POLICY-VERSION` + `PE-ASSUME-ROLE` chain |
+| [028](028-attach-user-policy-self/README.md) | AttachUserPolicy on the caller's own user | **escalation** (`user:alice` → `admin-equivalent`) | original | `PE-ATTACH-POLICY` (direct self-escalation) |
+| [029](029-attach-group-policy-self/README.md) | AttachGroupPolicy on a group the caller belongs to | **escalation** (`user:bob` → `admin-equivalent`) | original | `PE-ATTACH-POLICY` (group self-escalation, empty group) |
+| [030](030-attach-role-policy-assume/README.md) | AttachRolePolicy on a role the caller can assume | **escalation** (`user:grace` → `admin-equivalent`) | original | `PE-ATTACH-POLICY` (policy on assumable role) |
+| [031](031-attach-role-policy-self/README.md) | AttachRolePolicy on the role's own ARN | **escalation** (`role:ops-role` → `admin-equivalent`) | original | `PE-ATTACH-POLICY` (role self-escalation) |
+| [032](032-attach-user-policy-other-user/README.md) | AttachUserPolicy on another user only | no escalation | original | `PE-ATTACH-POLICY` (attaching to another user is not an escalation for the caller) |
+| [033](033-attach-policy-deny/README.md) | AttachUserPolicy allow overridden by an explicit Deny | no escalation | original | `PE-ATTACH-POLICY` (explicit deny wins) |
+| [034](034-attach-policy-boundary/README.md) | Permission boundary blocks the result of attaching AdministratorAccess | no escalation | original | `PE-ATTACH-POLICY` (post-attach boundary check) |
+| [035](035-attach-policy-conditional/README.md) | AttachUserPolicy behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-ATTACH-POLICY` (UNKNOWN condition → unconfirmed) |
+| [036](036-attach-role-policy-trust-mismatch/README.md) | AttachRolePolicy on a role the caller may not assume | no escalation | original | `PE-ATTACH-POLICY` (trust does not allow the caller) |
+| [037](037-attach-role-policy-already-privileged/README.md) | AttachRolePolicy on a role that is already admin-equivalent | **escalation** (`user:kate` → `role:lambda-admin`, `PE-ASSUME-ROLE` only) | original | `PE-ATTACH-POLICY` skips already-privileged roles; no duplicate finding |
 
 ## Scenario file format
 

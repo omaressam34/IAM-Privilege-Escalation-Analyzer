@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:bob",
+      "target": "admin-equivalent",
+      "rule": "PE-ATTACH-POLICY",
+      "path": [
+        "user:bob",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Attach*Policy scenario; see 029-attach-group-policy-self/README.md and corpus/INDEX.md."
+}

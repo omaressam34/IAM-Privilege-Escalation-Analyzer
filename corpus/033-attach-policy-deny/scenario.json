@@ -1,0 +1,39 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "033-attach-policy-deny",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "frank": {
+      "inline_policies": {
+        "attach": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AttachToSelf",
+              "Effect": "Allow",
+              "Action": "iam:AttachUserPolicy",
+              "Resource": "arn:aws:iam::111122223333:user/frank"
+            }
+          ]
+        },
+        "deny": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyAttach",
+              "Effect": "Deny",
+              "Action": "iam:AttachUserPolicy",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {}
+}

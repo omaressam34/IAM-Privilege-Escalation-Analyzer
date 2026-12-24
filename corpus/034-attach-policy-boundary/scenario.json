@@ -1,0 +1,42 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "034-attach-policy-boundary",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "ivan": {
+      "inline_policies": {
+        "attach": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AttachAny",
+              "Effect": "Allow",
+              "Action": "iam:AttachUserPolicy",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [],
+      "boundary": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "BoundaryAllows",
+            "Effect": "Allow",
+            "Action": [
+              "iam:AttachUserPolicy",
+              "s3:GetObject"
+            ],
+            "Resource": "*"
+          }
+        ]
+      }
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {}
+}

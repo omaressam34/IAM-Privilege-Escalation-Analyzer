@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Attach*Policy scenario; see 032-attach-user-policy-other-user/README.md and corpus/INDEX.md."
+}

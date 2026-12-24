@@ -1,0 +1,35 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "029-attach-group-policy-self",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "bob": {
+      "inline_policies": {
+        "attach": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AttachToGroup",
+              "Effect": "Allow",
+              "Action": "iam:AttachGroupPolicy",
+              "Resource": "arn:aws:iam::111122223333:group/developers"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [
+        "developers"
+      ]
+    }
+  },
+  "groups": {
+    "developers": {
+      "inline_policies": {},
+      "managed_policies": []
+    }
+  },
+  "roles": {},
+  "managed_policies": {}
+}
