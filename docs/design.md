@@ -11,12 +11,12 @@ verify, not as a fact.
 
 ## Status
 
-**Vertical slice:** one rule, `PE-PASSROLE-LAMBDA`, runs end-to-end:
-snapshot JSON → evaluator → rule → graph → path search → report
-(text / JSON / Mermaid).
+**Implemented so far:** two rules, `PE-PASSROLE-LAMBDA` and `PE-ASSUME-ROLE`,
+run end-to-end: snapshot JSON → evaluator → rules → graph → multi-hop path
+search → report (text / JSON / Mermaid).
 
-Planned (see [Roadmap](#roadmap)): trust-policy exposure analysis, more rules,
-multi-hop paths, benchmark against existing tools.
+Planned (see [Roadmap](#roadmap)): trust/external-exposure analysis, more
+rules, benchmark against existing tools.
 
 ## Non-goals
 
@@ -78,10 +78,18 @@ Supported subset (slice):
      boundary → `DENY`; no matching allow in the boundary → `DENY`;
    - any matching `Allow` → `ALLOW`;
    - otherwise → `DENY` (implicit).
-4. **Trust policies:** `service_can_assume(account, role, service)` checks
-   whether the role's trust policy allows a service principal (e.g.
-   `lambda.amazonaws.com`) to call `sts:AssumeRole`. `"Principal": "*"` matches
-   any service. `NotPrincipal` is not supported and yields `UNKNOWN`.
+4. **Trust policies:** two checks share the same trust-statement evaluation
+   (`_eval_trust`):
+   - `service_can_assume(account, role, service)` matches service principals
+     (`Service` entries, case-insensitive wildcards, `"Principal": "*"`).
+   - `principal_can_assume(account, role, caller)` matches IAM callers (users
+     and roles) against `"*"` / `{"AWS": "*"}`, the caller's 12-digit account
+     ID, the account-root ARN `arn:aws:iam::<account-id>:root` (delegates to
+     every principal in that account), or the caller's exact ARN. Wildcards
+     inside an ARN are not matched; `Service`, `Federated` and
+     `CanonicalUser` entries do not match IAM callers.
+
+   `NotPrincipal` is not supported and yields `UNKNOWN`.
 
 ### Three-valued logic (`UNKNOWN`)
 
@@ -145,6 +153,36 @@ consider the `iam:PassedToService` condition key.
   authorization are not modeled beyond IAM wildcard matching.
 - Only the `lambda.amazonaws.com` service principal is considered.
 
+## Rule: `PE-ASSUME-ROLE`
+
+"Assume a role that trusts the caller."
+
+For every principal `P` (user or role) and every role `R` (`P != R`):
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | `P`'s identity policies allow `sts:AssumeRole` on `R.arn` | `evaluate(P, "sts:AssumeRole", R.arn)` |
+| 2 | `R`'s trust policy allows `P` to assume it | `principal_can_assume(account, R, P)` |
+
+- Both `ALLOW` → confirmed edge `P → R` with the evidence from each side.
+- Any `DENY` → no edge and no unconfirmed entry.
+- No `DENY` but at least one `UNKNOWN` (e.g. a condition on the trust
+  statement) → unconfirmed edge.
+
+Edges are emitted for **every role `R`**, not only privileged ones, so that
+multi-hop chains (`P → R1 → R2 → ... → privileged`) are discovered by the graph
+search. A non-privileged role that can assume a privileged one is itself
+reported as a source.
+
+### Known limitations of this rule
+
+- Single-account snapshots: cross-account trust exposure ("who outside the
+  account can assume this role?") is not an edge in this slice; that is the
+  separate trust/external-exposure analysis (planned).
+- Trust conditions are not evaluated yet, so conditional trust statements
+  produce `UNKNOWN` → unconfirmed chains.
+- `NotPrincipal`, `Federated` and `CanonicalUser` principals are not modeled.
+
 ## Graph and path search
 
 - Nodes: principal IDs (`user:alice`, `role:lambda-admin`).
@@ -156,8 +194,12 @@ consider the `iam:PassedToService` condition key.
   itself are excluded). Paths stop at the first privileged node.
 - Limits: `--max-paths` (default 50), `--max-depth` (default 8).
 
-With one rule, paths are single-hop. Multi-hop emerges when assume-role edges
-are added; the report schema already stores a per-edge list.
+Paths may be multi-hop: `find_paths` walks edges from every rule, so chains
+such as `user:alice → role:deploy-role → role:lambda-admin` are reported as one
+finding whose `path` lists the nodes in order and whose `steps` concatenate
+each edge's steps. Every edge keeps its own `rule` in the report's `edges`
+list; the top-level `rule` field is the first edge's rule (all chains in the
+current corpus use a single rule).
 
 ## Report schema (`iam-pe.report/v1`)
 
@@ -269,13 +311,14 @@ Rules:
 
 1. ~~Corpus first: scenarios 001–003 + labels committed.~~ Done.
 2. ~~Vertical slice: `PE-PASSROLE-LAMBDA` end-to-end + tests.~~ Done.
-3. Trust / external exposure slice (scenarios first).
-4. More rules, one at a time, each preceded by committed scenarios:
-   `sts:AssumeRole` chains, `iam:CreatePolicyVersion` /
-   `iam:SetDefaultPolicyVersion`, `iam:Attach*Policy` / `iam:Put*Policy`,
-   `iam:AddUserToGroup`, `iam:UpdateAssumeRolePolicy`, PassRole + EC2,
-   `lambda:UpdateFunctionCode`, `iam:CreateAccessKey` /
-   `iam:UpdateLoginProfile`.
-5. Conditions on demand: implement operators as scenarios require them.
-6. Benchmark harness + results.
-7. README with measured results only.
+3. ~~`PE-ASSUME-ROLE` (identity + trust preconditions) and multi-hop paths;
+   scenarios 004–009 committed first.~~ Done.
+4. Trust / external exposure slice (scenarios first).
+5. More rules, one at a time, each preceded by committed scenarios:
+   `iam:CreatePolicyVersion` / `iam:SetDefaultPolicyVersion`,
+   `iam:Attach*Policy` / `iam:Put*Policy`, `iam:AddUserToGroup`,
+   `iam:UpdateAssumeRolePolicy`, PassRole + EC2, `lambda:UpdateFunctionCode`,
+   `iam:CreateAccessKey` / `iam:UpdateLoginProfile`.
+6. Conditions on demand: implement operators as scenarios require them.
+7. Benchmark harness + results.
+8. README with measured results only.
