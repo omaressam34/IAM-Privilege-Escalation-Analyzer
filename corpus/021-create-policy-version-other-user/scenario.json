@@ -1,0 +1,47 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "021-create-policy-version-other-user",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "dave": {
+      "inline_policies": {
+        "creator": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CreateOtherVersion",
+              "Effect": "Allow",
+              "Action": "iam:CreatePolicyVersion",
+              "Resource": "arn:aws:iam::111122223333:policy/other-policy"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    },
+    "erin": {
+      "inline_policies": {},
+      "managed_policies": [
+        "other-policy"
+      ],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {
+    "other-policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ListBuckets",
+          "Effect": "Allow",
+          "Action": "s3:ListAllMyBuckets",
+          "Resource": "*"
+        }
+      ]
+    }
+  }
+}

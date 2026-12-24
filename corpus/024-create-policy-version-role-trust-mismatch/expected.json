@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreatePolicyVersion scenario; see 024-create-policy-version-role-trust-mismatch/README.md and corpus/INDEX.md."
+}

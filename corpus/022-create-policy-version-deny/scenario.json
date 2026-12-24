@@ -1,0 +1,53 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "022-create-policy-version-deny",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "frank": {
+      "inline_policies": {
+        "creator": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CreateAnyVersion",
+              "Effect": "Allow",
+              "Action": "iam:CreatePolicyVersion",
+              "Resource": "*"
+            }
+          ]
+        },
+        "deny-creator": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyVersioning",
+              "Effect": "Deny",
+              "Action": "iam:CreatePolicyVersion",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [
+        "dev-policy"
+      ],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {
+    "dev-policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReadBucket",
+          "Effect": "Allow",
+          "Action": "s3:GetObject",
+          "Resource": "arn:aws:s3:::example-bucket/*"
+        }
+      ]
+    }
+  }
+}

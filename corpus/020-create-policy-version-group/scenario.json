@@ -1,0 +1,49 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "020-create-policy-version-group",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "bob": {
+      "inline_policies": {
+        "creator": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CreateAnyVersion",
+              "Effect": "Allow",
+              "Action": "iam:CreatePolicyVersion",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [
+        "developers"
+      ]
+    }
+  },
+  "groups": {
+    "developers": {
+      "inline_policies": {},
+      "managed_policies": [
+        "team-policy"
+      ]
+    }
+  },
+  "roles": {},
+  "managed_policies": {
+    "team-policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ListBuckets",
+          "Effect": "Allow",
+          "Action": "s3:ListAllMyBuckets",
+          "Resource": "*"
+        }
+      ]
+    }
+  }
+}

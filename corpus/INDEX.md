@@ -24,6 +24,15 @@ Offline account snapshots with human-written ground-truth labels.
 | [016](016-trust-service-without-source/README.md) | Service principal trust without source restrictions | trust exposure: **none** (IAM), service `events.amazonaws.com`, advisory `service_trust_without_source_conditions` | original | trust exposure (service trust, confused-deputy guidance) |
 | [017](017-trust-service-with-source-account/README.md) | Service principal trust with `aws:SourceAccount` | trust exposure: **none** (IAM), service `events.amazonaws.com`, restriction `aws:SourceAccount` | original | trust exposure (service trust with source condition) |
 | [018](018-trust-same-account-root/README.md) | Trust to the role's own account root | trust exposure: **same_account** | original | trust exposure (same-account root) |
+| [019](019-create-policy-version-self/README.md) | CreatePolicyVersion on a managed policy attached to the caller | **escalation** (`user:alice` → `admin-equivalent`) | original | `PE-CREATE-POLICY-VERSION` (direct self-escalation) |
+| [020](020-create-policy-version-group/README.md) | CreatePolicyVersion on a managed policy attached to the caller's group | **escalation** (`user:bob` → `admin-equivalent`) | original | `PE-CREATE-POLICY-VERSION` (group self-escalation) |
+| [021](021-create-policy-version-other-user/README.md) | CreatePolicyVersion on a policy attached only to another user | no escalation | original | `PE-CREATE-POLICY-VERSION` (modifying another user's policy is not an escalation for the caller) |
+| [022](022-create-policy-version-deny/README.md) | CreatePolicyVersion allow overridden by an explicit Deny | no escalation | original | `PE-CREATE-POLICY-VERSION` (explicit deny wins) |
+| [023](023-create-policy-version-assume-role/README.md) | CreatePolicyVersion on a policy attached to a role the caller can assume | **escalation** (`user:grace` → `admin-equivalent`) | original | `PE-CREATE-POLICY-VERSION` (policy on assumable role) |
+| [024](024-create-policy-version-role-trust-mismatch/README.md) | CreatePolicyVersion on a role's policy without permission to assume the role | no escalation | original | `PE-CREATE-POLICY-VERSION` (trust does not allow the caller) |
+| [025](025-create-policy-version-boundary/README.md) | Permission boundary blocks the resulting admin-equivalence | no escalation | original | `PE-CREATE-POLICY-VERSION` (post-modification boundary check) |
+| [026](026-create-policy-version-conditional/README.md) | CreatePolicyVersion behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-CREATE-POLICY-VERSION` (UNKNOWN condition → unconfirmed) |
+| [027](027-create-policy-version-role-chain/README.md) | Role self-escalation through CreatePolicyVersion, inherited by a caller | **escalation** (2 findings, 2 hops) | original | `PE-CREATE-POLICY-VERSION` + `PE-ASSUME-ROLE` chain |
 
 ## Scenario file format
 
@@ -32,7 +41,7 @@ Each scenario directory contains:
 - `scenario.json` — offline account snapshot (`iam-pe.snapshot/v1`). Policy documents are raw AWS policy JSON.
 - `expected.json` — ground truth:
   - `escalation` (bool) — is there at least one *confirmed* escalation path?
-  - `confirmed_paths` — list of `{source, target, rule}` expected in the report (empty when `escalation` is `false`). Optional `path` lists the node IDs in order (used for multi-hop paths).
+  - `confirmed_paths` — list of `{source, target, rule}` expected in the report (empty when `escalation` is `false`). Optional `path` lists the node IDs in order (used for multi-hop paths). `target` is normally the ID of a privileged principal (`user:...` / `role:...`); for self-escalation findings it is the virtual terminal node `admin-equivalent`, meaning the source principal itself gains admin-equivalent permissions.
   - `unconfirmed` (bool) — whether any path should be reported as unconfirmed.
   - `trust` (optional) — list of expected trust-exposure results, one per role: `{role, exposure, restrictions, advisories, services}`. Compared exactly (list order matters) by `tests/test_trust_corpus.py`. Exposure classes: `public`, `cross_account_wildcard`, `cross_account_specific`, `guarded`, `unknown`, `same_account`, `none`.
   - `provenance` — `original` or a citation (e.g. a write-up URL) for scenarios derived from external sources.

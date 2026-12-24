@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:bob",
+      "target": "admin-equivalent",
+      "rule": "PE-CREATE-POLICY-VERSION",
+      "path": [
+        "user:bob",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreatePolicyVersion scenario; see 020-create-policy-version-group/README.md and corpus/INDEX.md."
+}

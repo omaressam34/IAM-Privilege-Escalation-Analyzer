@@ -1,0 +1,42 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "019-create-policy-version-self",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "alice": {
+      "inline_policies": {
+        "admin-policy-version": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CreateVersion",
+              "Effect": "Allow",
+              "Action": "iam:CreatePolicyVersion",
+              "Resource": "arn:aws:iam::111122223333:policy/dev-policy"
+            }
+          ]
+        }
+      },
+      "managed_policies": [
+        "dev-policy"
+      ],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {
+    "dev-policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReadBucket",
+          "Effect": "Allow",
+          "Action": "s3:GetObject",
+          "Resource": "arn:aws:s3:::example-bucket/*"
+        }
+      ]
+    }
+  }
+}

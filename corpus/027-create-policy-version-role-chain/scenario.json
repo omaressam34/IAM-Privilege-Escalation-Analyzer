@@ -1,0 +1,73 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "027-create-policy-version-role-chain",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "kate": {
+      "inline_policies": {
+        "assume": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AssumeOpsRole",
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Resource": "arn:aws:iam::111122223333:role/ops-role"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "ops-role": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AllowKate",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::111122223333:user/kate"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "creator": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CreateOpsVersion",
+              "Effect": "Allow",
+              "Action": "iam:CreatePolicyVersion",
+              "Resource": "arn:aws:iam::111122223333:policy/ops-policy"
+            }
+          ]
+        }
+      },
+      "managed_policies": [
+        "ops-policy"
+      ],
+      "boundary": null
+    }
+  },
+  "managed_policies": {
+    "ops-policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReadBucket",
+          "Effect": "Allow",
+          "Action": "s3:GetObject",
+          "Resource": "arn:aws:s3:::ops-bucket/*"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "role:ops-role",
+      "target": "admin-equivalent",
+      "rule": "PE-CREATE-POLICY-VERSION",
+      "path": [
+        "role:ops-role",
+        "admin-equivalent"
+      ]
+    },
+    {
+      "source": "user:kate",
+      "target": "admin-equivalent",
+      "rule": "PE-ASSUME-ROLE",
+      "path": [
+        "user:kate",
+        "role:ops-role",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreatePolicyVersion scenario; see 027-create-policy-version-role-chain/README.md and corpus/INDEX.md."
+}
