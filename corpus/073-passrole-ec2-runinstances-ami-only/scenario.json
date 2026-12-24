@@ -19,7 +19,7 @@
               "Sid": "RunOnlyThisAmi",
               "Effect": "Allow",
               "Action": "ec2:RunInstances",
-              "Resource": "arn:aws:ec2::us-east-1:111122223333:image/ami-0123456789abcdef0"
+              "Resource": "arn:aws:ec2:us-east-1:111122223333:image/ami-0123456789abcdef0"
             }
           ]
         }
