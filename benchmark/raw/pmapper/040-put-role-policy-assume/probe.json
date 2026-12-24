@@ -1,0 +1,25 @@
+{
+  "edges": [
+    "user/grace can access via sts:AssumeRole role/ops-role"
+  ],
+  "nodes": [
+    {
+      "arn": "arn:aws:iam::111122223333:user/grace",
+      "can_privesc": false,
+      "is_admin": false,
+      "path": [],
+      "principal": "user/grace",
+      "target": null
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:role/ops-role",
+      "can_privesc": false,
+      "is_admin": false,
+      "path": [],
+      "principal": "role/ops-role",
+      "target": null
+    }
+  ],
+  "pmapper_version": "1.1.5",
+  "python_version": "3.11.9"
+}

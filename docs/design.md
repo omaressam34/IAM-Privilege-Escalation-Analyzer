@@ -830,24 +830,27 @@ report):
   restrictions, advisories, services) for the trust-exposure scenarios
   (010–018).
 
-## Benchmark methodology (planned, not yet run)
+## Benchmark methodology and measured results
 
 Goal: compare `iam-pe` with existing tools on a frozen corpus and report
 *differences in what question each tool answers*, not "tool X failed".
 
 Tools in scope:
 
-| Tool | Planned role |
-|------|--------------|
+| Tool | Role |
+|------|------|
 | Cloudsplaining | Policy-level findings on the same policy documents |
-| PMapper | Graph-based analysis (feasibility of offline/local input to be verified at benchmark time) |
+| PMapper (`principalmapper`) | Graph-based analysis via its offline library functions |
 | IAM Access Analyzer | Trust / external-access comparison **table only** |
 
 Rules:
 
 - Every tool result is produced by a script in `benchmark/` and recorded with
-  tool version, exact command and date; raw output is stored under
-  `benchmark/raw/<tool>/<scenario>/`.
+  tool version, exact command and date; raw tool evidence is stored under
+  `benchmark/raw/<tool>/<scenario>/`. Cloudsplaining's multi-megabyte full
+  findings/HTML reports stay in a temporary directory and are reproducible from
+  the recorded command; the verbatim `PrivilegeEscalation` blocks and all
+  verdict details are stored.
 - Normalized verdict per tool/scenario: `flagged`, `not_flagged`,
   `not_applicable`, `error`.
 - **IAM Access Analyzer** is an AWS service that analyzes live account state.
@@ -856,11 +859,32 @@ Rules:
   its question ("who outside the zone of trust can access this resource?"),
   input (live account) and output (findings). Running it against scenarios
   would require deploying them in a sandbox account, which is optional future
-  work.
+  work and was not done.
 - Behavior of other tools (inputs they accept, findings they produce) is
   established by installing and running them, not from memory.
 - Per-scenario results are read as: does the scenario's ground truth fall
   within the question the tool asks? If not, the cell is `not_applicable`.
+
+Measured 2026-12-24 with Cloudsplaining 0.9.1 and Principal Mapper
+(`principalmapper`) 1.1.5 on all 104 scenarios (details, raw output and
+per-scenario analysis in `benchmark/results.md` and `benchmark/README.md`):
+
+| Ground truth (n) | Cloudsplaining: flagged / not | Cloudsplaining `-aR`: flagged / not | PMapper: flagged / not |
+|------------------|-------------------------------|-------------------------------------|------------------------|
+| `confirmed` (40) | 25 / 15 | 29 / 11 | 31 / 9 |
+| `none` (45) | 31 / 14 | 31 / 14 | 10 / 35 |
+| `unconfirmed-only` (10) | 7 / 3 | 7 / 3 | 1 / 9 |
+| `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
+
+Differences are attributed to the question/target and modeling choices:
+Cloudsplaining scans policy documents (flagging already-admin targets'
+policies and unconstrained policies neutralized by denies or boundaries, while
+missing resource-scoped escalation permissions), and PMapper's graph analysis
+differs on cross-principal policy modification, `iam:AddUserToGroup`,
+permission boundaries, UpdateAssumeRolePolicy preconditions,
+UpdateFunctionCode without `lambda:InvokeFunction`, and literal `*` resource
+probes for EC2/Lambda creation. IAM Access Analyzer is compared in the
+trust/external-access table only and was not run.
 
 ## Roadmap
 
@@ -891,5 +915,6 @@ Rules:
    schema), `iam:CreateLoginProfile` / `iam:UpdateLoginProfile` (needs login
    profile modeling).
 6. Conditions on demand: implement operators as scenarios require them.
-7. Benchmark harness + results.
-8. README with measured results only.
+7. ~~Benchmark harness + results (Cloudsplaining and PMapper offline, IAM
+   Access Analyzer table only).~~ Done.
+8. ~~README with measured results only.~~ Done.

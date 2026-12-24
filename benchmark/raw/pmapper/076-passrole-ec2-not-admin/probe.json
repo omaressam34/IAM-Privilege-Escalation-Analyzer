@@ -1,0 +1,25 @@
+{
+  "edges": [
+    "user/frank can use EC2 to run an instance with a newly created instance profile to access role/ec2-readonly"
+  ],
+  "nodes": [
+    {
+      "arn": "arn:aws:iam::111122223333:user/frank",
+      "can_privesc": false,
+      "is_admin": false,
+      "path": [],
+      "principal": "user/frank",
+      "target": null
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:role/ec2-readonly",
+      "can_privesc": false,
+      "is_admin": false,
+      "path": [],
+      "principal": "role/ec2-readonly",
+      "target": null
+    }
+  ],
+  "pmapper_version": "1.1.5",
+  "python_version": "3.11.9"
+}

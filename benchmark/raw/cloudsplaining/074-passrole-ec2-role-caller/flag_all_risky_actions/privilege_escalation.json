@@ -1,0 +1,529 @@
+[
+  {
+    "AttachedTo": {
+      "groups": [],
+      "roles": [
+        "ec2-admin"
+      ],
+      "users": []
+    },
+    "PolicyId": "15777d4cff3f8b717e758b5f14e4bd21d412ab349b3b6b80bef1e33ea09f95b4",
+    "PolicyName": "admin-full",
+    "PrivilegeEscalation": {
+      "description": "<p>These policies allow a combination of IAM actions that allow a principal with these permissions to escalate their privileges - for example, by creating an access key for another IAM user, or modifying their own permissions. This research was pioneered by Spencer Gietzen at Rhino Security Labs.  Remediation guidance can be found <a href=\"https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/\">here</a>.</p>",
+      "findings": [
+        {
+          "actions": [
+            "iam:createaccesskey"
+          ],
+          "type": "CreateAccessKey"
+        },
+        {
+          "actions": [
+            "iam:createloginprofile"
+          ],
+          "type": "CreateLoginProfile"
+        },
+        {
+          "actions": [
+            "iam:updateloginprofile"
+          ],
+          "type": "UpdateLoginProfile"
+        },
+        {
+          "actions": [
+            "iam:addusertogroup"
+          ],
+          "type": "AddUserToGroup"
+        },
+        {
+          "actions": [
+            "iam:createpolicyversion"
+          ],
+          "type": "CreateNewPolicyVersion"
+        },
+        {
+          "actions": [
+            "iam:setdefaultpolicyversion"
+          ],
+          "type": "SetExistingDefaultPolicyVersion"
+        },
+        {
+          "actions": [
+            "iam:attachuserpolicy"
+          ],
+          "type": "AttachUserPolicy"
+        },
+        {
+          "actions": [
+            "iam:attachgrouppolicy"
+          ],
+          "type": "AttachGroupPolicy"
+        },
+        {
+          "actions": [
+            "iam:attachrolepolicy"
+          ],
+          "type": "AttachRolePolicy"
+        },
+        {
+          "actions": [
+            "iam:putuserpolicy"
+          ],
+          "type": "PutUserPolicy"
+        },
+        {
+          "actions": [
+            "iam:putgrouppolicy"
+          ],
+          "type": "PutGroupPolicy"
+        },
+        {
+          "actions": [
+            "iam:putrolepolicy"
+          ],
+          "type": "PutRolePolicy"
+        },
+        {
+          "actions": [
+            "iam:updateassumerolepolicy"
+          ],
+          "type": "UpdateRolePolicyToAssumeIt"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "ec2:runinstances"
+          ],
+          "type": "CreateEC2WithExistingIP"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "lambda:createfunction",
+            "lambda:invokefunction"
+          ],
+          "type": "PassExistingRoleToNewLambdaThenInvoke"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "lambda:createfunction",
+            "lambda:createeventsourcemapping",
+            "dynamodb:createtable",
+            "dynamodb:putitem"
+          ],
+          "type": "PassExistingRoleToNewLambdaThenTriggerWithNewDynamo"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "lambda:createfunction",
+            "lambda:createeventsourcemapping"
+          ],
+          "type": "PassExistingRoleToNewLambdaThenTriggerWithExistingDynamo"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "glue:createdevendpoint"
+          ],
+          "type": "PassExistingRoleToNewGlueDevEndpoint"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "cloudformation:createstack"
+          ],
+          "type": "PassExistingRoleToCloudFormation"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "datapipeline:createpipeline"
+          ],
+          "type": "PassExistingRoleToNewDataPipeline"
+        },
+        {
+          "actions": [
+            "glue:updatedevendpoint"
+          ],
+          "type": "UpdateExistingGlueDevEndpoint"
+        },
+        {
+          "actions": [
+            "lambda:updatefunctioncode"
+          ],
+          "type": "EditExistingLambdaFunctionWithRole"
+        },
+        {
+          "actions": [
+            "bedrock-agentcore:startcodeinterpretersession",
+            "bedrock-agentcore:invokecodeinterpreter"
+          ],
+          "type": "AccessExistingBedrockCodeInterpreterSession"
+        },
+        {
+          "actions": [
+            "cloudformation:createchangeset",
+            "cloudformation:executechangeset"
+          ],
+          "type": "ExecuteCloudFormationChangeSet"
+        },
+        {
+          "actions": [
+            "ec2:modifyinstanceattribute",
+            "ec2:stopinstances",
+            "ec2:startinstances"
+          ],
+          "type": "ModifyEC2InstanceUserDataThenRestart"
+        },
+        {
+          "actions": [
+            "ec2:createlaunchtemplateversion",
+            "ec2:modifylaunchtemplate"
+          ],
+          "type": "ModifyExistingEC2LaunchTemplate"
+        },
+        {
+          "actions": [
+            "ec2-instance-connect:sendsshpublickey",
+            "ec2:describeinstances"
+          ],
+          "type": "EC2InstanceConnectSendSSHPublicKey"
+        },
+        {
+          "actions": [
+            "ecs:executecommand",
+            "ecs:describetasks"
+          ],
+          "type": "ECSExecuteCommandOnRunningTask"
+        },
+        {
+          "actions": [
+            "lambda:updatefunctioncode",
+            "lambda:invokefunction"
+          ],
+          "type": "UpdateAndInvokeLambdaFunction"
+        },
+        {
+          "actions": [
+            "lambda:updatefunctioncode",
+            "lambda:addpermission"
+          ],
+          "type": "UpdateLambdaFunctionAndAddPermission"
+        },
+        {
+          "actions": [
+            "sagemaker:createpresignednotebookinstanceurl"
+          ],
+          "type": "CreatePresignedSageMakerNotebookUrl"
+        },
+        {
+          "actions": [
+            "sagemaker:createnotebookinstancelifecycleconfig",
+            "sagemaker:stopnotebookinstance",
+            "sagemaker:updatenotebookinstance",
+            "sagemaker:startnotebookinstance"
+          ],
+          "type": "UpdateSageMakerNotebookLifecycleConfig"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "apprunner:createservice"
+          ],
+          "type": "PassExistingRoleToNewAppRunnerService"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "bedrock-agentcore:createcodeinterpreter",
+            "bedrock-agentcore:startcodeinterpretersession",
+            "bedrock-agentcore:invokecodeinterpreter"
+          ],
+          "type": "PassExistingRoleToNewBedrockCodeInterpreter"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "cloudformation:createstackset",
+            "cloudformation:createstackinstances"
+          ],
+          "type": "PassExistingRoleToNewCloudFormationStackSet"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "cloudformation:updatestackset"
+          ],
+          "type": "PassRoleToUpdateCloudFormationStackSet"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "codebuild:createproject",
+            "codebuild:startbuild"
+          ],
+          "type": "PassExistingRoleToNewCodeBuildProjectThenBuild"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "codebuild:createproject",
+            "codebuild:startbuildbatch"
+          ],
+          "type": "PassExistingRoleToNewCodeBuildProjectThenBuildBatch"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "ec2:requestspotinstances"
+          ],
+          "type": "PassExistingRoleToNewEC2SpotInstance"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "ecs:createcluster",
+            "ecs:registertaskdefinition",
+            "ecs:createservice"
+          ],
+          "type": "PassExistingRoleToNewECSClusterServiceTask"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "ecs:createcluster",
+            "ecs:registertaskdefinition",
+            "ecs:runtask"
+          ],
+          "type": "PassExistingRoleToNewECSClusterRunTask"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "ecs:registertaskdefinition",
+            "ecs:createservice"
+          ],
+          "type": "PassExistingRoleToNewECSService"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "ecs:registertaskdefinition",
+            "ecs:runtask"
+          ],
+          "type": "PassExistingRoleToNewECSTaskViaRunTask"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "ecs:registertaskdefinition",
+            "ecs:starttask"
+          ],
+          "type": "PassExistingRoleToNewECSTaskViaStartTask"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "glue:createjob",
+            "glue:startjobrun"
+          ],
+          "type": "PassExistingRoleToNewGlueJobThenRun"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "glue:createjob",
+            "glue:createtrigger"
+          ],
+          "type": "PassExistingRoleToNewGlueJobViaTrigger"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "glue:updatejob",
+            "glue:startjobrun"
+          ],
+          "type": "PassExistingRoleToUpdatedGlueJobThenRun"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "glue:updatejob",
+            "glue:createtrigger"
+          ],
+          "type": "PassExistingRoleToUpdatedGlueJobViaTrigger"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "lambda:createfunction",
+            "lambda:addpermission"
+          ],
+          "type": "PassExistingRoleToNewLambdaThenAddPermission"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "sagemaker:createnotebookinstance"
+          ],
+          "type": "PassExistingRoleToNewSageMakerNotebookInstance"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "sagemaker:createtrainingjob"
+          ],
+          "type": "PassExistingRoleToNewSageMakerTrainingJob"
+        },
+        {
+          "actions": [
+            "iam:passrole",
+            "sagemaker:createprocessingjob"
+          ],
+          "type": "PassExistingRoleToNewSageMakerProcessingJob"
+        },
+        {
+          "actions": [
+            "iam:createaccesskey",
+            "iam:deleteaccesskey"
+          ],
+          "type": "CreateAndRotateAccessKey"
+        },
+        {
+          "actions": [
+            "iam:attachuserpolicy",
+            "iam:createaccesskey"
+          ],
+          "type": "AttachUserPolicyThenCreateAccessKey"
+        },
+        {
+          "actions": [
+            "iam:createpolicyversion",
+            "sts:assumerole"
+          ],
+          "type": "CreatePolicyVersionThenAssumeRole"
+        },
+        {
+          "actions": [
+            "iam:putuserpolicy",
+            "iam:createaccesskey"
+          ],
+          "type": "PutUserPolicyThenCreateAccessKey"
+        },
+        {
+          "actions": [
+            "iam:attachrolepolicy",
+            "iam:updateassumerolepolicy"
+          ],
+          "type": "AttachRolePolicyThenUpdateAssumeRolePolicy"
+        },
+        {
+          "actions": [
+            "iam:createpolicyversion",
+            "iam:updateassumerolepolicy"
+          ],
+          "type": "CreatePolicyVersionThenUpdateAssumeRolePolicy"
+        },
+        {
+          "actions": [
+            "iam:putrolepolicy",
+            "iam:updateassumerolepolicy"
+          ],
+          "type": "PutRolePolicyThenUpdateAssumeRolePolicy"
+        }
+      ],
+      "links": {
+        "AccessExistingBedrockCodeInterpreterSession": "https://pathfinding.cloud/paths/bedrock-002",
+        "AddUserToGroup": "https://pathfinding.cloud/paths/iam-013",
+        "AttachGroupPolicy": "https://pathfinding.cloud/paths/iam-010",
+        "AttachRolePolicy": "https://pathfinding.cloud/paths/iam-009",
+        "AttachRolePolicyThenUpdateAssumeRolePolicy": "https://pathfinding.cloud/paths/iam-019",
+        "AttachUserPolicy": "https://pathfinding.cloud/paths/iam-008",
+        "AttachUserPolicyThenCreateAccessKey": "https://pathfinding.cloud/paths/iam-015",
+        "CreateAccessKey": "https://pathfinding.cloud/paths/iam-002",
+        "CreateAndRotateAccessKey": "https://pathfinding.cloud/paths/iam-003",
+        "CreateEC2WithExistingIP": "https://pathfinding.cloud/paths/ec2-001",
+        "CreateLoginProfile": "https://pathfinding.cloud/paths/iam-004",
+        "CreateNewPolicyVersion": "https://pathfinding.cloud/paths/iam-001",
+        "CreatePolicyVersionThenAssumeRole": "https://pathfinding.cloud/paths/iam-016",
+        "CreatePolicyVersionThenUpdateAssumeRolePolicy": "https://pathfinding.cloud/paths/iam-020",
+        "CreatePresignedSageMakerNotebookUrl": "https://pathfinding.cloud/paths/sagemaker-004",
+        "EC2InstanceConnectSendSSHPublicKey": "https://pathfinding.cloud/paths/ec2instanceconnect-003",
+        "ECSExecuteCommandOnRunningTask": "https://pathfinding.cloud/paths/ecs-006",
+        "EditExistingLambdaFunctionWithRole": "https://pathfinding.cloud/paths/lambda-003",
+        "ExecuteCloudFormationChangeSet": "https://pathfinding.cloud/paths/cloudformation-005",
+        "ModifyEC2InstanceUserDataThenRestart": "https://pathfinding.cloud/paths/ec2-002",
+        "ModifyExistingEC2LaunchTemplate": "https://pathfinding.cloud/paths/ec2-004",
+        "PassExistingRoleToCloudFormation": "https://pathfinding.cloud/paths/cloudformation-001",
+        "PassExistingRoleToNewAppRunnerService": "https://pathfinding.cloud/paths/apprunner-001",
+        "PassExistingRoleToNewBedrockCodeInterpreter": "https://pathfinding.cloud/paths/bedrock-001",
+        "PassExistingRoleToNewCloudFormationStackSet": "https://pathfinding.cloud/paths/cloudformation-003",
+        "PassExistingRoleToNewCodeBuildProjectThenBuild": "https://pathfinding.cloud/paths/codebuild-001",
+        "PassExistingRoleToNewCodeBuildProjectThenBuildBatch": "https://pathfinding.cloud/paths/codebuild-004",
+        "PassExistingRoleToNewDataPipeline": "https://pathfinding.cloud/paths/datapipeline-001",
+        "PassExistingRoleToNewEC2SpotInstance": "https://pathfinding.cloud/paths/ec2-003",
+        "PassExistingRoleToNewECSClusterRunTask": "https://pathfinding.cloud/paths/ecs-002",
+        "PassExistingRoleToNewECSClusterServiceTask": "https://pathfinding.cloud/paths/ecs-001",
+        "PassExistingRoleToNewECSService": "https://pathfinding.cloud/paths/ecs-003",
+        "PassExistingRoleToNewECSTaskViaRunTask": "https://pathfinding.cloud/paths/ecs-004",
+        "PassExistingRoleToNewECSTaskViaStartTask": "https://pathfinding.cloud/paths/ecs-005",
+        "PassExistingRoleToNewGlueDevEndpoint": "https://pathfinding.cloud/paths/glue-001",
+        "PassExistingRoleToNewGlueJobThenRun": "https://pathfinding.cloud/paths/glue-003",
+        "PassExistingRoleToNewGlueJobViaTrigger": "https://pathfinding.cloud/paths/glue-004",
+        "PassExistingRoleToNewLambdaThenAddPermission": "https://pathfinding.cloud/paths/lambda-006",
+        "PassExistingRoleToNewLambdaThenInvoke": "https://pathfinding.cloud/paths/lambda-001",
+        "PassExistingRoleToNewLambdaThenTriggerWithExistingDynamo": "https://pathfinding.cloud/paths/lambda-002",
+        "PassExistingRoleToNewLambdaThenTriggerWithNewDynamo": "https://pathfinding.cloud/paths/lambda-002",
+        "PassExistingRoleToNewSageMakerNotebookInstance": "https://pathfinding.cloud/paths/sagemaker-001",
+        "PassExistingRoleToNewSageMakerProcessingJob": "https://pathfinding.cloud/paths/sagemaker-003",
+        "PassExistingRoleToNewSageMakerTrainingJob": "https://pathfinding.cloud/paths/sagemaker-002",
+        "PassExistingRoleToUpdatedGlueJobThenRun": "https://pathfinding.cloud/paths/glue-005",
+        "PassExistingRoleToUpdatedGlueJobViaTrigger": "https://pathfinding.cloud/paths/glue-006",
+        "PassRoleToUpdateCloudFormationStackSet": "https://pathfinding.cloud/paths/cloudformation-004",
+        "PutGroupPolicy": "https://pathfinding.cloud/paths/iam-011",
+        "PutRolePolicy": "https://pathfinding.cloud/paths/iam-005",
+        "PutRolePolicyThenUpdateAssumeRolePolicy": "https://pathfinding.cloud/paths/iam-021",
+        "PutUserPolicy": "https://pathfinding.cloud/paths/iam-007",
+        "PutUserPolicyThenCreateAccessKey": "https://pathfinding.cloud/paths/iam-018",
+        "SetExistingDefaultPolicyVersion": "https://cloudsplaining.readthedocs.io/en/latest/glossary/privilege-escalation/#SetExistingDefaultPolicyVersion",
+        "UpdateAndInvokeLambdaFunction": "https://pathfinding.cloud/paths/lambda-004",
+        "UpdateExistingGlueDevEndpoint": "https://pathfinding.cloud/paths/glue-002",
+        "UpdateLambdaFunctionAndAddPermission": "https://pathfinding.cloud/paths/lambda-005",
+        "UpdateLoginProfile": "https://pathfinding.cloud/paths/iam-006",
+        "UpdateRolePolicyToAssumeIt": "https://pathfinding.cloud/paths/iam-012",
+        "UpdateSageMakerNotebookLifecycleConfig": "https://pathfinding.cloud/paths/sagemaker-005"
+      },
+      "severity": "high"
+    }
+  },
+  {
+    "AttachedTo": {
+      "groups": [],
+      "roles": [
+        "ops-role"
+      ],
+      "users": []
+    },
+    "PolicyId": "1a977adc60e8dda72b00e2ebcf35e0fce75c1d00007129d96875a3848fb5e5c1",
+    "PolicyName": "p",
+    "PrivilegeEscalation": {
+      "description": "<p>These policies allow a combination of IAM actions that allow a principal with these permissions to escalate their privileges - for example, by creating an access key for another IAM user, or modifying their own permissions. This research was pioneered by Spencer Gietzen at Rhino Security Labs.  Remediation guidance can be found <a href=\"https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/\">here</a>.</p>",
+      "findings": [
+        {
+          "actions": [
+            "iam:passrole",
+            "ec2:runinstances"
+          ],
+          "type": "CreateEC2WithExistingIP"
+        }
+      ],
+      "links": {
+        "CreateEC2WithExistingIP": "https://pathfinding.cloud/paths/ec2-001"
+      },
+      "severity": "high"
+    }
+  }
+]

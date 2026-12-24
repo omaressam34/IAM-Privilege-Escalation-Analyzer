@@ -1,0 +1,27 @@
+{
+  "edges": [
+    "role/ops-role can use Lambda to edit an existing function (arn:aws:lambda:us-east-1:111122223333:function:reports) to access role/lambda-admin"
+  ],
+  "nodes": [
+    {
+      "arn": "arn:aws:iam::111122223333:role/lambda-admin",
+      "can_privesc": false,
+      "is_admin": true,
+      "path": [],
+      "principal": "role/lambda-admin",
+      "target": null
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:role/ops-role",
+      "can_privesc": true,
+      "is_admin": false,
+      "path": [
+        "role/ops-role can use Lambda to edit an existing function (arn:aws:lambda:us-east-1:111122223333:function:reports) to access role/lambda-admin"
+      ],
+      "principal": "role/ops-role",
+      "target": "role/lambda-admin"
+    }
+  ],
+  "pmapper_version": "1.1.5",
+  "python_version": "3.11.9"
+}

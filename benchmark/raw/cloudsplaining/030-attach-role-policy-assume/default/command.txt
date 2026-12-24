@@ -1,0 +1,1 @@
+C:\Users\elmoh\AppData\Local\Temp\opencode\bench-venvs\cloudsplaining\Scripts\cloudsplaining.exe scan --input-file C:\Users\elmoh\AppData\Local\Temp\iam-pe-bench-o_ow_29_\account.json --skip-open-report --output C:\Users\elmoh\AppData\Local\Temp\iam-pe-bench-o_ow_29_\cloudsplaining-default

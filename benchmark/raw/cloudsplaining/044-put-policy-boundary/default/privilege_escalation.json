@@ -1,0 +1,52 @@
+[
+  {
+    "AttachedTo": {
+      "groups": [],
+      "roles": [],
+      "users": []
+    },
+    "PolicyId": "ANPA86326EDD923E975D2",
+    "PolicyName": "iam-pe-boundary-user-ivan",
+    "PrivilegeEscalation": {
+      "description": "<p>These policies allow a combination of IAM actions that allow a principal with these permissions to escalate their privileges - for example, by creating an access key for another IAM user, or modifying their own permissions. This research was pioneered by Spencer Gietzen at Rhino Security Labs.  Remediation guidance can be found <a href=\"https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/\">here</a>.</p>",
+      "findings": [
+        {
+          "actions": [
+            "iam:putuserpolicy"
+          ],
+          "type": "PutUserPolicy"
+        }
+      ],
+      "links": {
+        "PutUserPolicy": "https://pathfinding.cloud/paths/iam-007"
+      },
+      "severity": "high"
+    }
+  },
+  {
+    "AttachedTo": {
+      "groups": [],
+      "roles": [],
+      "users": [
+        "ivan"
+      ]
+    },
+    "PolicyId": "5d56615ef0609b25eb391f0af00c20d3ab510826c9c7495d31ee6708e86b4f9b",
+    "PolicyName": "put",
+    "PrivilegeEscalation": {
+      "description": "<p>These policies allow a combination of IAM actions that allow a principal with these permissions to escalate their privileges - for example, by creating an access key for another IAM user, or modifying their own permissions. This research was pioneered by Spencer Gietzen at Rhino Security Labs.  Remediation guidance can be found <a href=\"https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/\">here</a>.</p>",
+      "findings": [
+        {
+          "actions": [
+            "iam:putuserpolicy"
+          ],
+          "type": "PutUserPolicy"
+        }
+      ],
+      "links": {
+        "PutUserPolicy": "https://pathfinding.cloud/paths/iam-007"
+      },
+      "severity": "high"
+    }
+  }
+]

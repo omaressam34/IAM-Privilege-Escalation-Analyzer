@@ -19,9 +19,11 @@ admin-equivalent permissions, with the evidence for every step.
 > policies grant admin-equivalent permissions), `PE-UPDATE-TRUST-POLICY`
 > (rewrite a role's trust policy to allow yourself in and assume it), and the
 > `trust` command (per-role external-exposure classification of trust
-> policies). A subset of condition operators is evaluated. More rules and the
-> benchmark are planned. See [docs/design.md](docs/design.md) for the design,
-> evaluation semantics and known limitations.
+> policies). A subset of condition operators is evaluated. An offline benchmark
+> against Cloudsplaining and PMapper is implemented and measured
+> ([benchmark/results.md](benchmark/results.md)). More rules are planned. See
+> [docs/design.md](docs/design.md) for the design, evaluation semantics and
+> known limitations.
 
 ## Quick start
 
@@ -398,19 +400,39 @@ the rules it tests (see git history), and labels are frozen
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
 scenarios 010–018.
 
-## Benchmark status
+## Benchmark results
 
-**Not run yet.** The comparison harness has not been written and no results
-exist. Planned comparisons and methodology are in
-[docs/design.md](docs/design.md#benchmark-methodology-planned-not-yet-run):
+Measured on 2026-12-24 against the frozen 104-scenario corpus, offline with no
+AWS credentials or API calls: Cloudsplaining 0.9.1 (`scan`, plus the
+`--flag-all-risky-actions` sensitivity run) and Principal Mapper
+(`principalmapper`) 1.1.5 through its offline library functions. Method,
+environment setup, raw output and per-scenario analysis are in
+[benchmark/README.md](benchmark/README.md) and
+[benchmark/results.md](benchmark/results.md); the machine-readable matrix is
+[benchmark/results.csv](benchmark/results.csv).
 
-- Cloudsplaining and PMapper on a frozen corpus, run from scripts with recorded
-  versions, commands and raw output.
-- IAM Access Analyzer in the trust/external-access comparison table only: it is
-  an AWS service that analyzes live account state, not an offline JSON tool,
-  so it is not given a row in the offline per-scenario matrix.
-- Results will be framed as differences in the question each tool answers, not
-  as pass/fail, and will be added only after being measured.
+| Ground truth (n) | Cloudsplaining: flagged / not | Cloudsplaining `-aR`: flagged / not | PMapper: flagged / not |
+|------------------|-------------------------------|-------------------------------------|------------------------|
+| `confirmed` (40) | 25 / 15 | 29 / 11 | 31 / 9 |
+| `none` (45) | 31 / 14 | 31 / 14 | 10 / 35 |
+| `unconfirmed-only` (10) | 7 / 3 | 7 / 3 | 1 / 9 |
+| `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
+
+These counts are scenario-level verdicts, not accuracy scores: the tools answer
+different questions. Cloudsplaining reports policy-document findings (so it
+flags already-admin targets' policies and unconstrained caller policies
+neutralized by denies or boundaries, and misses resource-scoped escalation
+permissions); PMapper is graph-based but differs in modeled techniques and
+preconditions (cross-principal policy modification, `iam:AddUserToGroup`,
+permission boundaries, UpdateAssumeRolePolicy without `sts:AssumeRole`,
+UpdateFunctionCode without `lambda:InvokeFunction`, and literal `*` resource
+probes for EC2/Lambda creation). Details and scenario references are in
+[benchmark/results.md](benchmark/results.md).
+
+IAM Access Analyzer is compared in the trust/external-access table only
+([benchmark/results.md](benchmark/results.md#trust--external-access-iam-access-analyzer-table-only)).
+It is a live-account service, cannot consume offline snapshots, and was not
+run; no claim is made about its findings on the corpus.
 
 ## Limitations of the current slice
 
@@ -541,6 +563,7 @@ src/iam_pe/            package (runtime: standard library only)
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface
 corpus/                labeled offline scenarios (ground truth)
+benchmark/             offline benchmark harness, raw outputs and results
 docs/design.md         design, semantics, methodology, roadmap
 tests/                 unit, CLI and corpus tests
 ```

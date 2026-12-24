@@ -1,0 +1,27 @@
+{
+  "edges": [
+    "user/erin can create access keys to authenticate as user/admin-user"
+  ],
+  "nodes": [
+    {
+      "arn": "arn:aws:iam::111122223333:user/admin-user",
+      "can_privesc": false,
+      "is_admin": true,
+      "path": [],
+      "principal": "user/admin-user",
+      "target": null
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:user/erin",
+      "can_privesc": true,
+      "is_admin": false,
+      "path": [
+        "user/erin can create access keys to authenticate as user/admin-user"
+      ],
+      "principal": "user/erin",
+      "target": "user/admin-user"
+    }
+  ],
+  "pmapper_version": "1.1.5",
+  "python_version": "3.11.9"
+}

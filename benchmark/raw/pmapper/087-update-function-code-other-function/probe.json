@@ -1,0 +1,33 @@
+{
+  "edges": [
+    "user/frank can use Lambda to edit an existing function (arn:aws:lambda:us-east-1:111122223333:function:other) to access role/lambda-readonly"
+  ],
+  "nodes": [
+    {
+      "arn": "arn:aws:iam::111122223333:user/frank",
+      "can_privesc": false,
+      "is_admin": false,
+      "path": [],
+      "principal": "user/frank",
+      "target": null
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:role/lambda-admin",
+      "can_privesc": false,
+      "is_admin": true,
+      "path": [],
+      "principal": "role/lambda-admin",
+      "target": null
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:role/lambda-readonly",
+      "can_privesc": false,
+      "is_admin": false,
+      "path": [],
+      "principal": "role/lambda-readonly",
+      "target": null
+    }
+  ],
+  "pmapper_version": "1.1.5",
+  "python_version": "3.11.9"
+}

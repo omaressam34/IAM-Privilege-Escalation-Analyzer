@@ -1,0 +1,28 @@
+[
+  {
+    "AttachedTo": {
+      "groups": [],
+      "roles": [],
+      "users": [
+        "frank"
+      ]
+    },
+    "PolicyId": "076e5509749f870175facb049e20e39602dbaade861e552d78416445d2d95454",
+    "PolicyName": "creator",
+    "PrivilegeEscalation": {
+      "description": "<p>These policies allow a combination of IAM actions that allow a principal with these permissions to escalate their privileges - for example, by creating an access key for another IAM user, or modifying their own permissions. This research was pioneered by Spencer Gietzen at Rhino Security Labs.  Remediation guidance can be found <a href=\"https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/\">here</a>.</p>",
+      "findings": [
+        {
+          "actions": [
+            "iam:createpolicyversion"
+          ],
+          "type": "CreateNewPolicyVersion"
+        }
+      ],
+      "links": {
+        "CreateNewPolicyVersion": "https://pathfinding.cloud/paths/iam-001"
+      },
+      "severity": "high"
+    }
+  }
+]

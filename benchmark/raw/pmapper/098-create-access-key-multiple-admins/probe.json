@@ -1,0 +1,36 @@
+{
+  "edges": [
+    "user/ivan can create access keys to authenticate as user/admin-one",
+    "user/ivan can create access keys to authenticate as user/admin-two"
+  ],
+  "nodes": [
+    {
+      "arn": "arn:aws:iam::111122223333:user/admin-one",
+      "can_privesc": false,
+      "is_admin": true,
+      "path": [],
+      "principal": "user/admin-one",
+      "target": null
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:user/admin-two",
+      "can_privesc": false,
+      "is_admin": true,
+      "path": [],
+      "principal": "user/admin-two",
+      "target": null
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:user/ivan",
+      "can_privesc": true,
+      "is_admin": false,
+      "path": [
+        "user/ivan can create access keys to authenticate as user/admin-one"
+      ],
+      "principal": "user/ivan",
+      "target": "user/admin-one"
+    }
+  ],
+  "pmapper_version": "1.1.5",
+  "python_version": "3.11.9"
+}

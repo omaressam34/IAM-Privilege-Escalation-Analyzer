@@ -1,0 +1,1 @@
+C:\Users\elmoh\AppData\Local\Temp\opencode\bench-venvs\cloudsplaining\Scripts\cloudsplaining.exe scan --input-file C:\Users\elmoh\AppData\Local\Temp\iam-pe-bench-ag1xhi07\account.json --skip-open-report --output C:\Users\elmoh\AppData\Local\Temp\iam-pe-bench-ag1xhi07\cloudsplaining-risky --flag-all-risky-actions

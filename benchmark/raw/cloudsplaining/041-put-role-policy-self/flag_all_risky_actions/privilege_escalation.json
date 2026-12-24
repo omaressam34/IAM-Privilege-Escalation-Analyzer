@@ -1,0 +1,28 @@
+[
+  {
+    "AttachedTo": {
+      "groups": [],
+      "roles": [
+        "ops-role"
+      ],
+      "users": []
+    },
+    "PolicyId": "2b7cf3b01d131284d75d248c07996a6b01a764a62358d6d9af2c85ffab209d6a",
+    "PolicyName": "put",
+    "PrivilegeEscalation": {
+      "description": "<p>These policies allow a combination of IAM actions that allow a principal with these permissions to escalate their privileges - for example, by creating an access key for another IAM user, or modifying their own permissions. This research was pioneered by Spencer Gietzen at Rhino Security Labs.  Remediation guidance can be found <a href=\"https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/\">here</a>.</p>",
+      "findings": [
+        {
+          "actions": [
+            "iam:putrolepolicy"
+          ],
+          "type": "PutRolePolicy"
+        }
+      ],
+      "links": {
+        "PutRolePolicy": "https://pathfinding.cloud/paths/iam-005"
+      },
+      "severity": "high"
+    }
+  }
+]
