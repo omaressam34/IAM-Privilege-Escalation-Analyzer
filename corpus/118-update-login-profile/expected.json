@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "user:admin-user",
+      "rule": "PE-UPDATE-LOGIN-PROFILE",
+      "path": [
+        "user:alice",
+        "user:admin-user"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "UpdateLoginProfile scenario; see 118-update-login-profile/README.md and corpus/INDEX.md."
+}

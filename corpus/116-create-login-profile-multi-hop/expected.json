@@ -1,0 +1,27 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "role:helper-role",
+      "target": "user:admin-user",
+      "rule": "PE-CREATE-LOGIN-PROFILE",
+      "path": [
+        "role:helper-role",
+        "user:admin-user"
+      ]
+    },
+    {
+      "source": "user:alice",
+      "target": "user:admin-user",
+      "rule": "PE-ASSUME-ROLE",
+      "path": [
+        "user:alice",
+        "role:helper-role",
+        "user:admin-user"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreateLoginProfile scenario; see 116-create-login-profile-multi-hop/README.md and corpus/INDEX.md."
+}

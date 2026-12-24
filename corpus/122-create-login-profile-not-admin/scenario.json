@@ -1,0 +1,46 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "122-create-login-profile-not-admin",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "alice": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CreateLoginProfile",
+              "Effect": "Allow",
+              "Action": "iam:CreateLoginProfile",
+              "Resource": "arn:aws:iam::111122223333:user/reader-user"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    },
+    "reader-user": {
+      "inline_policies": {
+        "reader": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadBucket",
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": "arn:aws:s3:::ops-bucket/*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [],
+      "login_profile": false
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {}
+}

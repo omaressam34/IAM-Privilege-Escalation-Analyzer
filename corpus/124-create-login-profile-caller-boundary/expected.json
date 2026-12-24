@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreateLoginProfile scenario; see 124-create-login-profile-caller-boundary/README.md and corpus/INDEX.md."
+}

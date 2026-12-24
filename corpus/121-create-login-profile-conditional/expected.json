@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": true,
+  "provenance": "original",
+  "notes": "CreateLoginProfile scenario; see 121-create-login-profile-conditional/README.md and corpus/INDEX.md."
+}

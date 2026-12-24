@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreateLoginProfile scenario; see 122-create-login-profile-not-admin/README.md and corpus/INDEX.md."
+}

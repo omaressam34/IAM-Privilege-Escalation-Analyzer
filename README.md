@@ -417,6 +417,17 @@ the rules it tests (see git history), and labels are frozen
 | [112](corpus/112-set-default-version-conditional/README.md) | SetDefaultPolicyVersion behind an unresolved condition | unconfirmed chain |
 | [113](corpus/113-set-default-version-role-chain/README.md) | Role self-escalation through SetDefaultPolicyVersion, inherited by a caller | escalation (2 findings, 2 hops) |
 | [114](corpus/114-set-default-version-other-user/README.md) | SetDefaultPolicyVersion on a policy attached only to another user | no escalation |
+| [115](corpus/115-create-login-profile/README.md) | CreateLoginProfile for an admin-equivalent user without a login profile | escalation (`user:alice` → `user:admin-user`) |
+| [116](corpus/116-create-login-profile-multi-hop/README.md) | AssumeRole into a role that can create a login profile for an admin user | escalation (2 findings, 2 hops) |
+| [117](corpus/117-create-login-profile-already-exists/README.md) | CreateLoginProfile when the target already has a login profile | no escalation |
+| [118](corpus/118-update-login-profile/README.md) | UpdateLoginProfile for an admin-equivalent user with a login profile | escalation (`user:alice` → `user:admin-user`) |
+| [119](corpus/119-update-login-profile-no-profile/README.md) | UpdateLoginProfile when the target has no login profile | no escalation |
+| [120](corpus/120-create-login-profile-deny/README.md) | CreateLoginProfile allow overridden by an explicit Deny | no escalation |
+| [121](corpus/121-create-login-profile-conditional/README.md) | CreateLoginProfile behind an unresolved condition | unconfirmed chain |
+| [122](corpus/122-create-login-profile-not-admin/README.md) | CreateLoginProfile for a non-privileged user | no escalation |
+| [123](corpus/123-update-login-profile-wildcard/README.md) | UpdateLoginProfile on a wildcard user ARN | escalation (`user:alice` → `user:admin-user`) |
+| [124](corpus/124-create-login-profile-caller-boundary/README.md) | Caller permission boundary blocks CreateLoginProfile | no escalation |
+| [125](corpus/125-update-login-profile-target-boundary/README.md) | Target user capped by a permission boundary is not admin-equivalent | no escalation |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for

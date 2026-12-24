@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "UpdateLoginProfile scenario; see 125-update-login-profile-target-boundary/README.md and corpus/INDEX.md."
+}
