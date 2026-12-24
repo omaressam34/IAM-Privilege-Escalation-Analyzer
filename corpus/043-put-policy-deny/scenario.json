@@ -1,0 +1,39 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "043-put-policy-deny",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "frank": {
+      "inline_policies": {
+        "put": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PutOnSelf",
+              "Effect": "Allow",
+              "Action": "iam:PutUserPolicy",
+              "Resource": "arn:aws:iam::111122223333:user/frank"
+            }
+          ]
+        },
+        "deny": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyPut",
+              "Effect": "Deny",
+              "Action": "iam:PutUserPolicy",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {}
+}

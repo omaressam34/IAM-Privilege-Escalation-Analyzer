@@ -1,0 +1,35 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "039-put-group-policy-self",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "bob": {
+      "inline_policies": {
+        "put": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PutOnGroup",
+              "Effect": "Allow",
+              "Action": "iam:PutGroupPolicy",
+              "Resource": "arn:aws:iam::111122223333:group/developers"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [
+        "developers"
+      ]
+    }
+  },
+  "groups": {
+    "developers": {
+      "inline_policies": {},
+      "managed_policies": []
+    }
+  },
+  "roles": {},
+  "managed_policies": {}
+}

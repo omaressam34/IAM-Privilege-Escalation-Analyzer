@@ -1,0 +1,28 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "038-put-user-policy-self",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "alice": {
+      "inline_policies": {
+        "put": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PutOnSelf",
+              "Effect": "Allow",
+              "Action": "iam:PutUserPolicy",
+              "Resource": "arn:aws:iam::111122223333:user/alice"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {}
+}

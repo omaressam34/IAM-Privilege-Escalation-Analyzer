@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Put*Policy scenario; see 044-put-policy-boundary/README.md and corpus/INDEX.md."
+}

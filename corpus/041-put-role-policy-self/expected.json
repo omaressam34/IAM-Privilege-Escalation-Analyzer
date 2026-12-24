@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "role:ops-role",
+      "target": "admin-equivalent",
+      "rule": "PE-PUT-POLICY",
+      "path": [
+        "role:ops-role",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Put*Policy scenario; see 041-put-role-policy-self/README.md and corpus/INDEX.md."
+}

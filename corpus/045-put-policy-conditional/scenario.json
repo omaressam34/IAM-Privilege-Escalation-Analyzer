@@ -1,0 +1,33 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "045-put-policy-conditional",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "judy": {
+      "inline_policies": {
+        "put": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PutIfTeam",
+              "Effect": "Allow",
+              "Action": "iam:PutUserPolicy",
+              "Resource": "arn:aws:iam::111122223333:user/judy",
+              "Condition": {
+                "StringEquals": {
+                  "aws:PrincipalTag/team": "platform"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {}
+}

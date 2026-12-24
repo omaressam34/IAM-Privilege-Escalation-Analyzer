@@ -1,0 +1,42 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "044-put-policy-boundary",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "ivan": {
+      "inline_policies": {
+        "put": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PutAny",
+              "Effect": "Allow",
+              "Action": "iam:PutUserPolicy",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [],
+      "boundary": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "BoundaryAllows",
+            "Effect": "Allow",
+            "Action": [
+              "iam:PutUserPolicy",
+              "s3:GetObject"
+            ],
+            "Resource": "*"
+          }
+        ]
+      }
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {}
+}

@@ -1,0 +1,52 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "041-put-role-policy-self",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {},
+  "groups": {},
+  "roles": {
+    "ops-role": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AccountRoot",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::111122223333:root"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "put": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PutOnSelf",
+              "Effect": "Allow",
+              "Action": "iam:PutRolePolicy",
+              "Resource": "arn:aws:iam::111122223333:role/ops-role"
+            }
+          ]
+        },
+        "reader": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadBucket",
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": "arn:aws:s3:::ops-bucket/*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {}
+}

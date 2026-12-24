@@ -1,0 +1,33 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "042-put-policy-other-user",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "dave": {
+      "inline_policies": {
+        "put": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PutOnErin",
+              "Effect": "Allow",
+              "Action": "iam:PutUserPolicy",
+              "Resource": "arn:aws:iam::111122223333:user/erin"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    },
+    "erin": {
+      "inline_policies": {},
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {}
+}

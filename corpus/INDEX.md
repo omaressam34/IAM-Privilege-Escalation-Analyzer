@@ -43,6 +43,15 @@ Offline account snapshots with human-written ground-truth labels.
 | [035](035-attach-policy-conditional/README.md) | AttachUserPolicy behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-ATTACH-POLICY` (UNKNOWN condition → unconfirmed) |
 | [036](036-attach-role-policy-trust-mismatch/README.md) | AttachRolePolicy on a role the caller may not assume | no escalation | original | `PE-ATTACH-POLICY` (trust does not allow the caller) |
 | [037](037-attach-role-policy-already-privileged/README.md) | AttachRolePolicy on a role that is already admin-equivalent | **escalation** (`user:kate` → `role:lambda-admin`, `PE-ASSUME-ROLE` only) | original | `PE-ATTACH-POLICY` skips already-privileged roles; no duplicate finding |
+| [038](038-put-user-policy-self/README.md) | PutUserPolicy on the caller's own user | **escalation** (`user:alice` → `admin-equivalent`) | original | `PE-PUT-POLICY` (direct self-escalation) |
+| [039](039-put-group-policy-self/README.md) | PutGroupPolicy on a group the caller belongs to | **escalation** (`user:bob` → `admin-equivalent`) | original | `PE-PUT-POLICY` (group self-escalation, empty group) |
+| [040](040-put-role-policy-assume/README.md) | PutRolePolicy on a role the caller can assume | **escalation** (`user:grace` → `admin-equivalent`) | original | `PE-PUT-POLICY` (inline policy on assumable role) |
+| [041](041-put-role-policy-self/README.md) | PutRolePolicy on the role's own ARN | **escalation** (`role:ops-role` → `admin-equivalent`) | original | `PE-PUT-POLICY` (role self-escalation) |
+| [042](042-put-policy-other-user/README.md) | PutUserPolicy on another user only | no escalation | original | `PE-PUT-POLICY` (writing on another user is not an escalation for the caller) |
+| [043](043-put-policy-deny/README.md) | PutUserPolicy allow overridden by an explicit Deny | no escalation | original | `PE-PUT-POLICY` (explicit deny wins) |
+| [044](044-put-policy-boundary/README.md) | Permission boundary blocks the result of writing an inline admin policy | no escalation | original | `PE-PUT-POLICY` (post-write boundary check) |
+| [045](045-put-policy-conditional/README.md) | PutUserPolicy behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-PUT-POLICY` (UNKNOWN condition → unconfirmed) |
+| [046](046-put-role-policy-trust-mismatch/README.md) | PutRolePolicy on a role the caller may not assume | no escalation | original | `PE-PUT-POLICY` (trust does not allow the caller) |
 
 ## Scenario file format
 

@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:grace",
+      "target": "admin-equivalent",
+      "rule": "PE-PUT-POLICY",
+      "path": [
+        "user:grace",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Put*Policy scenario; see 040-put-role-policy-assume/README.md and corpus/INDEX.md."
+}
