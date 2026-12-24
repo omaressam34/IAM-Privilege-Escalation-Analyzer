@@ -9,12 +9,14 @@ from .attach_policy import AttachPolicyRule
 from .base import Rule
 from .create_policy_version import CreatePolicyVersionRule
 from .passrole_lambda import PassRoleLambdaRule
+from .put_policy import PutPolicyRule
 
 RULES: tuple[Rule, ...] = (
     PassRoleLambdaRule(),
     AssumeRoleRule(),
     CreatePolicyVersionRule(),
     AttachPolicyRule(),
+    PutPolicyRule(),
 )
 
 

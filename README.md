@@ -4,16 +4,18 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: four rules + trust-exposure analysis implemented.**
+> **Status: five rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
 > version to gain admin-equivalent permissions), `PE-ATTACH-POLICY` (attach
-> `AdministratorAccess` to yourself, your group, or a role you can assume), and
-> the `trust` command (per-role external-exposure classification of trust
-> policies). A subset of condition operators is evaluated. More rules and the
-> benchmark are planned. See [docs/design.md](docs/design.md) for the design,
-> evaluation semantics and known limitations.
+> `AdministratorAccess` to yourself, your group, or a role you can assume),
+> `PE-PUT-POLICY` (write an inline admin policy on yourself, your group, or a
+> role you can assume), and the `trust` command (per-role external-exposure
+> classification of trust policies). A subset of condition operators is
+> evaluated. More rules and the benchmark are planned. See
+> [docs/design.md](docs/design.md) for the design, evaluation semantics and
+> known limitations.
 
 ## Quick start
 
@@ -172,6 +174,15 @@ Findings: 1 confirmed, 0 unconfirmed
      through the same evaluator (boundaries and explicit denies respected).
      Roles that are already admin-equivalent are skipped (their assumption is
      `PE-ASSUME-ROLE`'s finding). Edges point to `admin-equivalent`.
+   - `PE-PUT-POLICY`: `iam:PutUserPolicy` on the caller's own user ARN,
+     `iam:PutGroupPolicy` on a group the caller belongs to, or
+     `iam:PutRolePolicy` on the caller's own role ARN / another role the caller
+     may assume (identity allow + trust allow). Each candidate checks the write
+     call, then adds a synthetic inline `AdministratorAccess` document
+     (`Allow * on *`) to a copy of the affected principal and probes `*` on `*`
+     through the same evaluator (boundaries and explicit denies respected).
+     Already admin-equivalent roles are skipped. Edges point to
+     `admin-equivalent`.
 4. **Graph search** (BFS) finds single- and multi-hop paths from non-privileged
    principals to privileged targets (or to `admin-equivalent`); cycles are
    excluded.
@@ -280,6 +291,15 @@ the rules it tests (see git history), and labels are frozen
 | [035](corpus/035-attach-policy-conditional/README.md) | AttachUserPolicy behind an unresolved condition | unconfirmed chain |
 | [036](corpus/036-attach-role-policy-trust-mismatch/README.md) | AttachRolePolicy on a role the caller may not assume | no escalation |
 | [037](corpus/037-attach-role-policy-already-privileged/README.md) | AttachRolePolicy on an already-privileged role | escalation (`user:kate` → `role:lambda-admin`, `PE-ASSUME-ROLE` only) |
+| [038](corpus/038-put-user-policy-self/README.md) | PutUserPolicy on the caller's own user | escalation (`user:alice` → `admin-equivalent`) |
+| [039](corpus/039-put-group-policy-self/README.md) | PutGroupPolicy on a group the caller belongs to | escalation (`user:bob` → `admin-equivalent`) |
+| [040](corpus/040-put-role-policy-assume/README.md) | PutRolePolicy on a role the caller can assume | escalation (`user:grace` → `admin-equivalent`) |
+| [041](corpus/041-put-role-policy-self/README.md) | PutRolePolicy on the role's own ARN | escalation (`role:ops-role` → `admin-equivalent`) |
+| [042](corpus/042-put-policy-other-user/README.md) | PutUserPolicy on another user only | no escalation |
+| [043](corpus/043-put-policy-deny/README.md) | PutUserPolicy allow overridden by an explicit Deny | no escalation |
+| [044](corpus/044-put-policy-boundary/README.md) | Permission boundary blocks the result of writing an inline admin policy | no escalation |
+| [045](corpus/045-put-policy-conditional/README.md) | PutUserPolicy behind an unresolved condition | unconfirmed chain |
+| [046](corpus/046-put-role-policy-trust-mismatch/README.md) | PutRolePolicy on a role the caller may not assume | no escalation |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
@@ -338,10 +358,17 @@ exist. Planned comparisons and methodology are in
   admin-granting managed policies are covered by the same capability). Attaching
   to another user or to a group the caller is not a member of is not reported as
   the caller's escalation. Roles that are already admin-equivalent are skipped
-  to avoid a duplicate of `PE-ASSUME-ROLE`. Inline-policy writes
-  (`iam:PutUserPolicy`, `PutGroupPolicy`, `PutRolePolicy`) and permission-boundary
-  attachment are not modeled yet. Snapshots now retain user group membership
-  (`groups` list) even for groups with no policies.
+  to avoid a duplicate of `PE-ASSUME-ROLE`. Permission-boundary attachment
+  (`iam:PutUserPermissionsBoundary`, `PutRolePermissionsBoundary`, `Delete*`)
+  is not modeled yet. Snapshots now retain user group membership (`groups`
+  list) even for groups with no policies.
+- `PE-PUT-POLICY`: models `iam:PutUserPolicy`, `iam:PutGroupPolicy` and
+  `iam:PutRolePolicy` with a synthetic inline document allowing `*` on `*`.
+  Writing an inline policy on another user, or on a group the caller is not a
+  member of, is not reported as the caller's escalation. Roles that are already
+  admin-equivalent are skipped to avoid a duplicate of `PE-ASSUME-ROLE`. When
+  several candidates are exploitable for the same source, one witness
+  edge/finding is reported.
 - Lambda function resource scoping uses the wildcard function ARN
   (`...:function:*`), so policies scoped to a specific function name or prefix
   are not matched. See [docs/design.md](docs/design.md#known-limitations-of-this-rule).
@@ -360,7 +387,8 @@ src/iam_pe/            package (runtime: standard library only)
   targets.py           admin-equivalent definition
   graph.py             edge types and BFS path search
   rules/               escalation rules (one module per rule: passrole_lambda.py,
-                       assume_role.py, create_policy_version.py, attach_policy.py)
+                       assume_role.py, create_policy_version.py, attach_policy.py,
+                       put_policy.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface

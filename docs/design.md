@@ -13,10 +13,10 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- four escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE`,
-  `PE-CREATE-POLICY-VERSION` and `PE-ATTACH-POLICY` — run end-to-end:
-  snapshot JSON → evaluator → rules → graph → multi-hop path search → report
-  (text / JSON / Mermaid);
+- five escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE`,
+  `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY` and `PE-PUT-POLICY` — run
+  end-to-end: snapshot JSON → evaluator → rules → graph → multi-hop path search
+  → report (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
   `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
   logic;
@@ -70,8 +70,8 @@ documents can be extracted and given to other tools.
 The loader resolves each user's `groups` list into `Principal.groups` (a tuple
 of group names) in addition to merging the group's policies into
 `Principal.group_policies`. Group membership is therefore known even for a
-group that currently has no policies (needed by `PE-ATTACH-POLICY`, scenarios
-029–037).
+group that currently has no policies (used by `PE-ATTACH-POLICY` scenarios
+029–037 and `PE-PUT-POLICY` scenarios 038–046).
 
 ## Evaluation semantics
 
@@ -360,6 +360,63 @@ a role can self-attach via `AttachRolePolicy` on its own ARN and emit
 - When several candidates are exploitable for the same source, only one witness
   edge/finding is reported.
 
+## Rule: `PE-PUT-POLICY`
+
+"Write an inline admin policy on yourself, your group, or a role you can assume."
+
+`iam:PutUserPolicy`, `iam:PutGroupPolicy` and `iam:PutRolePolicy` write an
+inline policy document directly onto a user, group or role. The resource checked
+by IAM for these actions is the target user, group or role ARN (the policy name
+and document are request parameters, not resources).
+
+For every principal `P` (user or role), candidates in this order:
+
+| # | Candidate | Write decision | Affected principal / post-write probe |
+|---|-----------|----------------|---------------------------------------|
+| 1 | `P` is a user; `iam:PutUserPolicy` on `P.arn` | `evaluate(P, "iam:PutUserPolicy", "arn:aws:iam::<acct>:user/<name>")` | copy of `P` with `inline:AdministratorAccess` added to `inline_policies`; probe `*` on `*` |
+| 2 | `P` is a user and member of group `G` (`P.groups`, sorted); `iam:PutGroupPolicy` on `arn:aws:iam::<acct>:group/<G>` | `evaluate(P, "iam:PutGroupPolicy", group ARN)` | copy of `P` with `inline:AdministratorAccess` added to `group_policies` under `group:<G>:put:AdministratorAccess`; probe `*` on `*` |
+| 3 | `iam:PutRolePolicy` on role `R` with `R == P` (role self-write) | `evaluate(P, "iam:PutRolePolicy", R.arn)` | copy of `R` with `inline:AdministratorAccess` added to `inline_policies`; probe `*` on `*` |
+| 4 | `iam:PutRolePolicy` on another role `R`, and `P` may assume `R` | `evaluate(P, "iam:PutRolePolicy", R.arn)` + `evaluate(P, "sts:AssumeRole", R.arn)` + `principal_can_assume(account, R, P)` | copy of `R` with `inline:AdministratorAccess` added; probe `*` on `*` for `R` |
+
+- The synthetic inline document is parsed once as `inline:AdministratorAccess`
+  (`Sid: AdministratorAccess`, `Allow * on *`) and stored under the key
+  `put:AdministratorAccess` (or `group:<G>:put:AdministratorAccess` in
+  `group_policies`), so it does not overwrite a snapshot policy of the same name.
+  Report evidence names it `inline:AdministratorAccess`.
+- A definite `DENY` in any step disqualifies the candidate. The post-write probe
+  runs through the same evaluator, so permission boundaries and explicit denies
+  in other policies still block admin-equivalence (scenario 044 and the
+  role-boundary unit test).
+- Roles are probed once per snapshot; roles that are already admin-equivalent
+  are skipped (writing another admin policy adds nothing; assuming them is
+  `PE-ASSUME-ROLE`'s finding).
+- Steps per candidate: (1) write call, (2) post-write `*` on `*` probe; role
+  assumption candidates add (3) identity allow for `sts:AssumeRole`, (4) trust
+  allow. All `ALLOW` → confirmed edge `P → admin-equivalent`; no `DENY` but at
+  least one `UNKNOWN` → unconfirmed edge (scenario 045).
+- One witness per source principal: candidates are generated in the order
+  above; the first confirmed candidate is emitted, otherwise the first
+  unconfirmed one.
+
+Chains compose through `PE-ASSUME-ROLE`: a role can self-write via
+`PutRolePolicy` on its own ARN and emit `R → admin-equivalent`, and a principal
+that can assume `R` inherits the chain.
+
+### Known limitations of this rule
+
+- Only the three `Put*Policy` actions are modeled, each on its respective
+  resource ARN (user / group / role). Permissions-boundary attachment
+  (`iam:PutUserPermissionsBoundary`, `iam:PutRolePermissionsBoundary`,
+  `iam:Delete*PermissionsBoundary`) is a separate future rule.
+- The written document is fixed to a single `Allow * on *` inline policy; an
+  attacker could write any document, so this is a sufficient witness.
+- Writing an inline policy on another user, or on a group the caller is not a
+  member of, is not reported as the caller's escalation.
+- Policy ARNs use the path-less form `arn:aws:iam::<account-id>:<user|group|role>/<name>`;
+  paths in ARNs are not represented in the snapshot schema.
+- When several candidates are exploitable for the same source, only one witness
+  edge/finding is reported.
+
 ## Graph and path search
 
 - Nodes: principal IDs (`user:alice`, `role:lambda-admin`), plus the virtual
@@ -564,11 +621,13 @@ Rules:
    ~~`iam:CreatePolicyVersion` (`PE-CREATE-POLICY-VERSION`, scenarios
    019–027, pre-implementation commit `f35a863`),
    `iam:Attach*Policy` (`PE-ATTACH-POLICY`, scenarios 028–037,
-   pre-implementation commit `8fd6e8d`)~~ Done. Remaining:
+   pre-implementation commit `8fd6e8d`),
+   `iam:Put*Policy` (`PE-PUT-POLICY`, scenarios 038–046,
+   pre-implementation commit `d7960f9`)~~ Done. Remaining:
    `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
-   schema), `iam:Put*Policy` (inline policies), `iam:AddUserToGroup`,
-   `iam:UpdateAssumeRolePolicy`, PassRole + EC2, `lambda:UpdateFunctionCode`,
-   `iam:CreateAccessKey` / `iam:UpdateLoginProfile`.
+   schema), `iam:AddUserToGroup`, `iam:UpdateAssumeRolePolicy`, PassRole + EC2,
+   `lambda:UpdateFunctionCode`, `iam:CreateAccessKey` /
+   `iam:UpdateLoginProfile`.
 6. Conditions on demand: implement operators as scenarios require them.
 7. Benchmark harness + results.
 8. README with measured results only.
