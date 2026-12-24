@@ -32,3 +32,11 @@ def iam_glob(pattern: str, value: str) -> bool:
 def action_matches(pattern: str, action: str) -> bool:
     """Match an IAM action pattern against an action name (case-insensitive)."""
     return iam_glob(pattern.lower(), action.lower())
+
+
+def arn_account(arn: str) -> str | None:
+    """Return the account-ID field of an ARN, or None when it is absent."""
+    parts = arn.split(":")
+    if len(parts) >= 6 and parts[0] == "arn":
+        return parts[4] or None
+    return None

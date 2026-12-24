@@ -12,7 +12,8 @@ from factories import (
     snapshot,
     user,
 )
-from iam_pe.evaluator import Effect, evaluate, service_can_assume
+from iam_pe.evaluator import Effect, evaluate, principal_can_assume, service_can_assume
+from iam_pe.matching import arn_account
 from iam_pe.targets import is_privileged
 
 
@@ -187,6 +188,107 @@ def test_service_can_assume_wildcard_principal():
     }
     acct = account(snapshot(roles={"r": role(trust=trust)}))
     assert service_can_assume(acct, acct.principals["role:r"], "lambda.amazonaws.com").effect is Effect.ALLOW
+
+
+ALICE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:user/alice"
+APP_ROLE_ARN = f"arn:aws:iam::{ACCOUNT_ID}:role/app-role"
+
+
+def _aws_trust(principal, **extra):
+    statement = {"Effect": "Allow", "Principal": {"AWS": principal}, "Action": "sts:AssumeRole", **extra}
+    return {"Version": "2012-10-17", "Statement": [statement]}
+
+
+def _assume_fixture(trust):
+    acct = account(
+        snapshot(
+            users={"alice": user()},
+            roles={
+                "app-role": {"inline_policies": {}},
+                "target": {"trust_policy": trust, "inline_policies": {}},
+            },
+        )
+    )
+    return acct, acct.principals["role:target"], acct.principals["user:alice"], acct.principals["role:app-role"]
+
+
+def test_principal_can_assume_exact_arn():
+    acct, target, alice, _ = _assume_fixture(_aws_trust(ALICE_ARN))
+    assert principal_can_assume(acct, target, alice).effect is Effect.ALLOW
+    assert principal_can_assume(acct, target, alice).evidence[0].policy == "trust:role:target"
+
+
+def test_principal_can_assume_wrong_arn_denied():
+    acct, target, alice, _ = _assume_fixture(_aws_trust(f"arn:aws:iam::{ACCOUNT_ID}:user/bob"))
+    decision = principal_can_assume(acct, target, alice)
+    assert decision.effect is Effect.DENY
+    assert "no trust statement allows" in decision.reason
+
+
+def test_principal_can_assume_supported_principal_forms():
+    forms = [
+        "*",
+        ACCOUNT_ID,
+        f"arn:aws:iam::{ACCOUNT_ID}:root",
+        [f"arn:aws:iam::999999999999:user/other", ALICE_ARN],
+        [f"arn:aws:iam::999999999999:root", f"arn:aws:iam::{ACCOUNT_ID}:root"],
+    ]
+    for form in forms:
+        if form == "*":
+            trust = {
+                "Version": "2012-10-17",
+                "Statement": [{"Effect": "Allow", "Principal": "*", "Action": "sts:AssumeRole"}],
+            }
+        else:
+            trust = _aws_trust(form)
+        acct, target, alice, _ = _assume_fixture(trust)
+        assert principal_can_assume(acct, target, alice).effect is Effect.ALLOW, form
+
+
+def test_principal_can_assume_rejects_other_account_and_service_principal():
+    for principal in (
+        f"arn:aws:iam::999999999999:root",
+        "999999999999",
+        f"arn:aws:iam::999999999999:user/alice",
+    ):
+        acct, target, alice, _ = _assume_fixture(_aws_trust(principal))
+        assert principal_can_assume(acct, target, alice).effect is Effect.DENY, principal
+
+    service_trust = {
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"}, "Action": "sts:AssumeRole"}
+        ],
+    }
+    acct, target, alice, _ = _assume_fixture(service_trust)
+    assert principal_can_assume(acct, target, alice).effect is Effect.DENY
+
+
+def test_principal_can_assume_role_caller():
+    acct, target, _, app_role = _assume_fixture(_aws_trust(APP_ROLE_ARN))
+    assert principal_can_assume(acct, target, app_role).effect is Effect.ALLOW
+
+
+def test_principal_can_assume_deny_and_condition():
+    deny_trust = {
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow", "Principal": {"AWS": ALICE_ARN}, "Action": "sts:AssumeRole"},
+            {"Effect": "Deny", "Principal": {"AWS": ALICE_ARN}, "Action": "sts:AssumeRole"},
+        ],
+    }
+    acct, target, alice, _ = _assume_fixture(deny_trust)
+    assert principal_can_assume(acct, target, alice).effect is Effect.DENY
+
+    acct, target, alice, _ = _assume_fixture(
+        _aws_trust(ALICE_ARN, Condition={"StringEquals": {"aws:PrincipalArn": ALICE_ARN}})
+    )
+    assert principal_can_assume(acct, target, alice).effect is Effect.UNKNOWN
+
+
+def test_arn_account():
+    assert arn_account("arn:aws:iam::111122223333:user/alice") == "111122223333"
+    assert arn_account("not-an-arn") is None
 
 
 def test_is_privileged_slice_definition():

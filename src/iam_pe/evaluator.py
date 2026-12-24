@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from .conditions import Truth, evaluate_condition
-from .matching import action_matches, iam_glob
+from .matching import action_matches, arn_account, iam_glob
 from .models import Account, PolicyDocument, Principal, Statement
 
 
@@ -187,19 +187,46 @@ def _principal_matches_service(principal: dict[str, tuple[str, ...]] | None, ser
     return False
 
 
-def service_can_assume(
-    account: Account,
+def _principal_matches_caller(
+    principal: dict[str, tuple[str, ...]] | None,
+    caller_arn: str,
+    caller_account: str | None,
+) -> bool:
+    """Match an IAM caller against a trust policy's Principal element.
+
+    Supported forms: ``"*"`` / ``{"AWS": "*"}``, a 12-digit account ID, the
+    account-root ARN (delegates to every principal in that account), and the
+    caller's exact ARN. Wildcards inside an ARN are not matched. Service,
+    Federated and CanonicalUser entries do not match IAM callers.
+    """
+    if not principal:
+        return False
+    if "*" in principal:
+        return True
+    for raw_entry in principal.get("AWS", ()):
+        entry = raw_entry.strip()
+        if entry == "*":
+            return True
+        if entry == caller_arn:
+            return True
+        if caller_account is not None and entry == caller_account:
+            return True
+        if caller_account is not None and entry == f"arn:aws:iam::{caller_account}:root":
+            return True
+    return False
+
+
+def _eval_trust(
     role: Principal,
-    service: str,
-    context: Mapping[str, Any] | None = None,
+    principal_matcher: Callable[[dict[str, tuple[str, ...]] | None], bool],
+    target_label: str,
+    context: Mapping[str, Any],
 ) -> Decision:
-    """Check whether ``role``'s trust policy lets ``service`` assume it."""
-    del account  # reserved for future context
+    """Shared trust-policy evaluation for service and IAM-principal callers."""
     trust = role.trust_policy
     if trust is None:
         return Decision(Effect.DENY, f"{role.id} has no trust policy")
 
-    ctx = context or {}
     allows: list[Evidence] = []
     denies: list[Evidence] = []
     unknowns: list[Evidence] = []
@@ -218,9 +245,9 @@ def service_can_assume(
                 )
             )
             continue
-        if not _principal_matches_service(statement.principal, service):
+        if not principal_matcher(statement.principal):
             continue
-        outcome = evaluate_condition(statement.condition, ctx)
+        outcome = evaluate_condition(statement.condition, context)
         if outcome.truth is Truth.TRUE:
             evidence = Evidence(
                 policy=trust.name,
@@ -241,7 +268,7 @@ def service_can_assume(
             )
 
     if denies:
-        return Decision(Effect.DENY, f"trust policy explicitly denies {service}", tuple(denies))
+        return Decision(Effect.DENY, f"trust policy explicitly denies {target_label}", tuple(denies))
     if allows:
         if unknowns:
             return Decision(
@@ -249,11 +276,48 @@ def service_can_assume(
                 "trust allow matched but a condition could not be evaluated",
                 tuple(allows) + tuple(unknowns),
             )
-        return Decision(Effect.ALLOW, f"trust policy allows {service} to assume the role", tuple(allows))
+        return Decision(
+            Effect.ALLOW,
+            f"trust policy allows {target_label} to assume the role",
+            tuple(allows),
+        )
     if unknowns:
         return Decision(
             Effect.UNKNOWN,
             "trust policy outcome depends on a condition that could not be evaluated",
             tuple(unknowns),
         )
-    return Decision(Effect.DENY, f"no trust statement allows {service} to assume the role")
+    return Decision(Effect.DENY, f"no trust statement allows {target_label} to assume the role")
+
+
+def service_can_assume(
+    account: Account,
+    role: Principal,
+    service: str,
+    context: Mapping[str, Any] | None = None,
+) -> Decision:
+    """Check whether ``role``'s trust policy lets ``service`` assume it."""
+    del account  # reserved for future context
+    return _eval_trust(
+        role,
+        lambda principal: _principal_matches_service(principal, service),
+        service,
+        context or {},
+    )
+
+
+def principal_can_assume(
+    account: Account,
+    role: Principal,
+    caller: Principal,
+    context: Mapping[str, Any] | None = None,
+) -> Decision:
+    """Check whether ``role``'s trust policy lets the IAM principal ``caller`` assume it."""
+    del account  # reserved for future context
+    caller_account = arn_account(caller.arn)
+    return _eval_trust(
+        role,
+        lambda principal: _principal_matches_caller(principal, caller.arn, caller_account),
+        caller.id,
+        context or {},
+    )

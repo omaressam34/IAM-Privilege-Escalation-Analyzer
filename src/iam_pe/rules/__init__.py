@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from ..graph import RuleResult
 from ..models import Account
+from .assume_role import AssumeRoleRule
 from .base import Rule
 from .passrole_lambda import PassRoleLambdaRule
 
-RULES: tuple[Rule, ...] = (PassRoleLambdaRule(),)
+RULES: tuple[Rule, ...] = (PassRoleLambdaRule(), AssumeRoleRule())
 
 
 def run_rules(account: Account) -> RuleResult:

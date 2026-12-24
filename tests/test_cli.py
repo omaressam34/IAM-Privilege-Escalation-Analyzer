@@ -6,6 +6,8 @@ from iam_pe.cli import main
 CORPUS_DIR = Path(__file__).resolve().parent.parent / "corpus"
 TRUE_POSITIVE = str(CORPUS_DIR / "001-passrole-lambda-admin" / "scenario.json")
 TRUE_NEGATIVE = str(CORPUS_DIR / "002-passrole-scoped-nonprivileged" / "scenario.json")
+CHAIN = str(CORPUS_DIR / "004-assume-role-chain" / "scenario.json")
+CONDITIONAL_TRUST = str(CORPUS_DIR / "006-assume-role-conditional-trust" / "scenario.json")
 
 
 def test_analyze_json_output(capsys):
@@ -45,9 +47,27 @@ def test_mermaid_output(capsys):
     assert "-->|PE-PASSROLE-LAMBDA|" in out
 
 
+def test_multi_hop_text_output(capsys):
+    assert main(["analyze", CHAIN]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 2 confirmed, 0 unconfirmed" in out
+    assert "path: user:alice -> role:deploy-role -> role:lambda-admin" in out
+    assert "PE-ASSUME-ROLE" in out
+
+
+def test_conditional_trust_reported_as_unconfirmed(capsys):
+    assert main(["analyze", CONDITIONAL_TRUST, "--format", "json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["findings"] == []
+    assert report["summary"] == {"findings": 0, "unconfirmed": 1}
+    assert report["unconfirmed"][0]["steps"][1]["decision"] == "UNKNOWN"
+
+
 def test_list_rules(capsys):
     assert main(["list-rules"]) == 0
-    assert "PE-PASSROLE-LAMBDA" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "PE-PASSROLE-LAMBDA" in out
+    assert "PE-ASSUME-ROLE" in out
 
 
 def test_missing_file_returns_error(capsys):

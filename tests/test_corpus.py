@@ -21,9 +21,12 @@ def test_corpus_matches_ground_truth(scenario_path: Path):
 
     report = analyze_account(account)
 
-    actual_paths = {(f["source"], f["target"], f["rule"]) for f in report["findings"]}
-    expected_paths = {(p["source"], p["target"], p["rule"]) for p in expected["confirmed_paths"]}
+    actual = {(f["source"], f["target"], f["rule"]): f for f in report["findings"]}
+    expected_basic = {(p["source"], p["target"], p["rule"]): p for p in expected["confirmed_paths"]}
 
-    assert actual_paths == expected_paths
+    assert set(actual) == set(expected_basic)
+    for key, expected_path in expected_basic.items():
+        if "path" in expected_path:
+            assert actual[key]["path"] == expected_path["path"]
     assert (len(report["findings"]) > 0) is expected["escalation"]
     assert (len(report["unconfirmed"]) > 0) is expected["unconfirmed"]

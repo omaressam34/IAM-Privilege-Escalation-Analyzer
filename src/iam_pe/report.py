@@ -106,6 +106,8 @@ def render_text(report: dict[str, Any]) -> str:
     for finding in report["findings"]:
         lines.append(f"[{finding['id']}] {finding['severity'].upper()}  {finding['rule']}")
         lines.append(f"  {finding['source']} -> {finding['target']}")
+        if len(finding["path"]) > 2:
+            lines.append(f"  path: {' -> '.join(finding['path'])}")
         for number, step in enumerate(finding["steps"], start=1):
             lines.extend(_format_step(number, step))
         lines.append(f"  remediation: {finding['remediation']}")
