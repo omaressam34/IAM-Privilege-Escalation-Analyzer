@@ -59,9 +59,22 @@ class Principal:
 
 
 @dataclass
+class Group:
+    """An IAM group and the policies attached to it (inline and managed).
+
+    Kept independently of its members so rules can evaluate what joining a
+    group would grant, even when the group has no members today.
+    """
+
+    name: str
+    policies: dict[str, PolicyDocument] = field(default_factory=dict)
+
+
+@dataclass
 class Account:
     schema: str
     name: str
     account_id: str
     region: str
     principals: dict[str, Principal] = field(default_factory=dict)
+    groups: dict[str, Group] = field(default_factory=dict)

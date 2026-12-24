@@ -4,17 +4,18 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: five rules + trust-exposure analysis implemented.**
+> **Status: six rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
 > version to gain admin-equivalent permissions), `PE-ATTACH-POLICY` (attach
 > `AdministratorAccess` to yourself, your group, or a role you can assume),
 > `PE-PUT-POLICY` (write an inline admin policy on yourself, your group, or a
-> role you can assume), and the `trust` command (per-role external-exposure
-> classification of trust policies). A subset of condition operators is
-> evaluated. More rules and the benchmark are planned. See
-> [docs/design.md](docs/design.md) for the design, evaluation semantics and
+> role you can assume), `PE-ADD-USER-TO-GROUP` (add yourself to a group whose
+> policies grant admin-equivalent permissions), and the `trust` command
+> (per-role external-exposure classification of trust policies). A subset of
+> condition operators is evaluated. More rules and the benchmark are planned.
+> See [docs/design.md](docs/design.md) for the design, evaluation semantics and
 > known limitations.
 
 ## Quick start
@@ -183,6 +184,12 @@ Findings: 1 confirmed, 0 unconfirmed
      through the same evaluator (boundaries and explicit denies respected).
      Already admin-equivalent roles are skipped. Edges point to
      `admin-equivalent`.
+   - `PE-ADD-USER-TO-GROUP`: for a user `P` and a group `G` the user does not
+     already belong to, `P` may `iam:AddUserToGroup` on `G`'s ARN. The rule
+     adds `G`'s inline and managed policies to a copy of `P` (as the loader
+     would for a member) and probes `*` on `*` through the same evaluator
+     (boundaries and explicit denies respected). Roles are never candidates
+     (roles cannot be group members). Edges point to `admin-equivalent`.
 4. **Graph search** (BFS) finds single- and multi-hop paths from non-privileged
    principals to privileged targets (or to `admin-equivalent`); cycles are
    excluded.
@@ -300,6 +307,14 @@ the rules it tests (see git history), and labels are frozen
 | [044](corpus/044-put-policy-boundary/README.md) | Permission boundary blocks the result of writing an inline admin policy | no escalation |
 | [045](corpus/045-put-policy-conditional/README.md) | PutUserPolicy behind an unresolved condition | unconfirmed chain |
 | [046](corpus/046-put-role-policy-trust-mismatch/README.md) | PutRolePolicy on a role the caller may not assume | no escalation |
+| [047](corpus/047-add-user-to-group-self/README.md) | AddUserToGroup on a group with an inline admin policy | escalation (`user:alice` → `admin-equivalent`) |
+| [048](corpus/048-add-user-to-group-managed-policy/README.md) | AddUserToGroup on a group with a managed admin policy | escalation (`user:bob` → `admin-equivalent`) |
+| [049](corpus/049-add-user-to-group-already-member/README.md) | Caller is already a member of the admin group | no escalation |
+| [050](corpus/050-add-user-to-group-not-admin/README.md) | AddUserToGroup on a group that is not admin-equivalent | no escalation |
+| [051](corpus/051-add-user-to-group-deny/README.md) | AddUserToGroup allow overridden by an explicit Deny | no escalation |
+| [052](corpus/052-add-user-to-group-boundary/README.md) | Permission boundary blocks the result of joining an admin group | no escalation |
+| [053](corpus/053-add-user-to-group-conditional/README.md) | AddUserToGroup behind an unresolved condition | unconfirmed chain |
+| [054](corpus/054-add-user-to-group-role-caller/README.md) | A role has AddUserToGroup on an admin group | no escalation |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
@@ -369,6 +384,15 @@ exist. Planned comparisons and methodology are in
   admin-equivalent are skipped to avoid a duplicate of `PE-ASSUME-ROLE`. When
   several candidates are exploitable for the same source, one witness
   edge/finding is reported.
+- `PE-ADD-USER-TO-GROUP`: only self-addition by a user is modeled (the caller
+  adds itself to the group). Roles are not candidates because IAM roles cannot
+  be members of groups; a role with `iam:AddUserToGroup` could add a user but
+  that is not reported as the role's own escalation. Groups the caller already
+  belongs to are skipped (adding an existing member is a no-op). Adding another
+  user to an admin group is subsumed by self-addition (the same permission
+  lets the caller add itself), so it is not reported separately. When several
+  groups would make the caller admin-equivalent, one witness edge/finding is
+  reported (first matching group in sorted order).
 - Lambda function resource scoping uses the wildcard function ARN
   (`...:function:*`), so policies scoped to a specific function name or prefix
   are not matched. See [docs/design.md](docs/design.md#known-limitations-of-this-rule).
@@ -388,7 +412,7 @@ src/iam_pe/            package (runtime: standard library only)
   graph.py             edge types and BFS path search
   rules/               escalation rules (one module per rule: passrole_lambda.py,
                        assume_role.py, create_policy_version.py, attach_policy.py,
-                       put_policy.py)
+                       put_policy.py, add_user_to_group.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface

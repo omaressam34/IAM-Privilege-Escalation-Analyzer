@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .models import Account, PolicyDocument, Principal, Statement
+from .models import Account, Group, PolicyDocument, Principal, Statement
 
 SNAPSHOT_SCHEMA = "iam-pe.snapshot/v1"
 
@@ -143,7 +143,7 @@ def _fill_policies(
     principal: Principal,
     definition: dict[str, Any],
     managed: dict[str, PolicyDocument],
-    group_policies: dict[str, dict[str, PolicyDocument]],
+    groups: dict[str, Group],
     where: str,
     *,
     allow_groups: bool,
@@ -164,9 +164,10 @@ def _fill_policies(
         group_names = _str_list(definition, "groups", where)
         principal.groups = tuple(group_names)
         for group_name in group_names:
-            if group_name not in group_policies:
+            group = groups.get(group_name)
+            if group is None:
                 raise SnapshotError(f"{where}: references unknown group {group_name!r}")
-            for policy_name, policy in group_policies[group_name].items():
+            for policy_name, policy in group.policies.items():
                 principal.group_policies[f"group:{group_name}:{policy_name}"] = policy
 
 
@@ -189,7 +190,7 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
     groups_raw = data.get("groups") or {}
     if not isinstance(groups_raw, dict):
         raise SnapshotError(f"{source}: 'groups' must be an object")
-    group_policies: dict[str, dict[str, PolicyDocument]] = {}
+    groups: dict[str, Group] = {}
     for group_name, group_def in groups_raw.items():
         where = f"{source}: group {group_name!r}"
         if not isinstance(group_def, dict):
@@ -201,7 +202,7 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
             if managed_name not in managed:
                 raise SnapshotError(f"{where}: references unknown managed policy {managed_name!r}")
             policies[managed_name] = managed[managed_name]
-        group_policies[group_name] = policies
+        groups[group_name] = Group(name=group_name, policies=policies)
 
     principals: dict[str, Principal] = {}
 
@@ -213,7 +214,7 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
         if not isinstance(user_def, dict):
             raise SnapshotError(f"{where} must be an object")
         principal = Principal(kind="user", name=user_name, arn=f"arn:aws:iam::{account_id}:user/{user_name}")
-        _fill_policies(principal, user_def, managed, group_policies, where, allow_groups=True)
+        _fill_policies(principal, user_def, managed, groups, where, allow_groups=True)
         principals[principal.id] = principal
 
     roles_raw = data.get("roles") or {}
@@ -224,7 +225,7 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
         if not isinstance(role_def, dict):
             raise SnapshotError(f"{where} must be an object")
         principal = Principal(kind="role", name=role_name, arn=f"arn:aws:iam::{account_id}:role/{role_name}")
-        _fill_policies(principal, role_def, managed, group_policies, where, allow_groups=False)
+        _fill_policies(principal, role_def, managed, groups, where, allow_groups=False)
         trust = role_def.get("trust_policy")
         if trust is not None:
             principal.trust_policy = parse_policy(trust, f"trust:{principal.id}", is_trust=True)
@@ -236,4 +237,5 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
         account_id=account_id,
         region=data["region"],
         principals=principals,
+        groups=groups,
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..graph import RuleResult
 from ..models import Account
+from .add_user_to_group import AddUserToGroupRule
 from .assume_role import AssumeRoleRule
 from .attach_policy import AttachPolicyRule
 from .base import Rule
@@ -17,6 +18,7 @@ RULES: tuple[Rule, ...] = (
     CreatePolicyVersionRule(),
     AttachPolicyRule(),
     PutPolicyRule(),
+    AddUserToGroupRule(),
 )
 
 

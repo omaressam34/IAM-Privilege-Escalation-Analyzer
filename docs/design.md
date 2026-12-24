@@ -13,10 +13,10 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- five escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE`,
-  `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY` and `PE-PUT-POLICY` — run
-  end-to-end: snapshot JSON → evaluator → rules → graph → multi-hop path search
-  → report (text / JSON / Mermaid);
+- six escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE`,
+  `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY`, `PE-PUT-POLICY` and
+  `PE-ADD-USER-TO-GROUP` — run end-to-end: snapshot JSON → evaluator → rules →
+  graph → multi-hop path search → report (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
   `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
   logic;
@@ -71,7 +71,11 @@ The loader resolves each user's `groups` list into `Principal.groups` (a tuple
 of group names) in addition to merging the group's policies into
 `Principal.group_policies`. Group membership is therefore known even for a
 group that currently has no policies (used by `PE-ATTACH-POLICY` scenarios
-029–037 and `PE-PUT-POLICY` scenarios 038–046).
+029–037 and `PE-PUT-POLICY` scenarios 038–046). The loader also retains each
+group's own policies in `Account.groups[<name>]` (`Group(name, policies)`, with
+inline and managed policies keyed exactly as in `group_policies`), so a rule
+can evaluate what joining a group would grant even when the group has no
+members today (`PE-ADD-USER-TO-GROUP`, scenarios 047–054).
 
 ## Evaluation semantics
 
@@ -417,6 +421,56 @@ that can assume `R` inherits the chain.
 - When several candidates are exploitable for the same source, only one witness
   edge/finding is reported.
 
+## Rule: `PE-ADD-USER-TO-GROUP`
+
+"Add yourself to a group that grants admin-equivalent permissions."
+
+`iam:AddUserToGroup` adds a user to an IAM group. The resource checked by IAM
+is the group ARN (the user name is a request parameter, not a resource). A user
+that may add itself to a group inherits the group's inline and managed
+policies; if that makes the user admin-equivalent, it is an escalation.
+
+For every user principal `P` (sorted by ID), and every group `G` in
+`Account.groups` (sorted by name) such that `G` is not already in `P.groups`:
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | `P` may add users to `G` | `evaluate(P, "iam:AddUserToGroup", "arn:aws:iam::<acct>:group/<G>")` |
+| 2 | After `P` joins `G`, `P` is admin-equivalent | copy of `P` with `G.policies` merged into `group_policies` under `group:<G>:<policy>` keys; probe `*` on `*` |
+
+- Roles are never candidates: IAM roles cannot be members of groups. A role
+  with `iam:AddUserToGroup` could add a user to a group, but that grants admin
+  to a different identity and is not the role's own escalation in this model
+  (scenario 054).
+- Groups the caller already belongs to are skipped: adding an existing member
+  is a no-op (scenario 049; a conditional admin policy on a group the caller
+  already belongs to does not produce an unconfirmed edge either).
+- A definite `DENY` in either step disqualifies the candidate. The post-addition
+  probe runs through the same evaluator, so permission boundaries and explicit
+  denies in the caller's own policies or in the group's policies still block
+  admin-equivalence (scenario 052 and the group-deny unit test).
+- Steps: (1) `iam:AddUserToGroup` on the group ARN, (2) post-addition `*` on
+  `*` probe (evidence names the group's policies, e.g.
+  `inline:group:admins:admin-full` or `managed:ops-admin`). All `ALLOW` →
+  confirmed edge `P → admin-equivalent`; no `DENY` but at least one `UNKNOWN`
+  → unconfirmed edge (scenario 053; also a conditional admin policy on the
+  group makes the post-addition probe `UNKNOWN`).
+- One witness per source principal: candidates are evaluated in sorted group
+  order; the first confirmed candidate is emitted, otherwise the first
+  unconfirmed one. A non-admin group does not block a later admin group.
+
+### Known limitations of this rule
+
+- Only self-addition is modeled: the caller adds itself to the group. Adding
+  another user to an admin group is subsumed by the same permission (the caller
+  can add itself instead), so it is not reported separately.
+- Roles are not candidates (roles cannot be members of groups).
+- Groups the caller already belongs to are skipped.
+- Group ARNs use the path-less form `arn:aws:iam::<account-id>:group/<name>`;
+  paths in ARNs are not represented in the snapshot schema.
+- When several groups would make the caller admin-equivalent, only one witness
+  edge/finding is reported.
+
 ## Graph and path search
 
 - Nodes: principal IDs (`user:alice`, `role:lambda-admin`), plus the virtual
@@ -623,9 +677,11 @@ Rules:
    `iam:Attach*Policy` (`PE-ATTACH-POLICY`, scenarios 028–037,
    pre-implementation commit `8fd6e8d`),
    `iam:Put*Policy` (`PE-PUT-POLICY`, scenarios 038–046,
-   pre-implementation commit `d7960f9`)~~ Done. Remaining:
+   pre-implementation commit `d7960f9`),
+   `iam:AddUserToGroup` (`PE-ADD-USER-TO-GROUP`, scenarios 047–054,
+   pre-implementation commit `f14bace`)~~ Done. Remaining:
    `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
-   schema), `iam:AddUserToGroup`, `iam:UpdateAssumeRolePolicy`, PassRole + EC2,
+   schema), `iam:UpdateAssumeRolePolicy`, PassRole + EC2,
    `lambda:UpdateFunctionCode`, `iam:CreateAccessKey` /
    `iam:UpdateLoginProfile`.
 6. Conditions on demand: implement operators as scenarios require them.

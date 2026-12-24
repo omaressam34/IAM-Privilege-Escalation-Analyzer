@@ -71,6 +71,7 @@ def test_list_rules(capsys):
     assert "PE-CREATE-POLICY-VERSION" in out
     assert "PE-ATTACH-POLICY" in out
     assert "PE-PUT-POLICY" in out
+    assert "PE-ADD-USER-TO-GROUP" in out
 
 
 def test_missing_file_returns_error(capsys):
@@ -176,3 +177,25 @@ def test_put_policy_conditional_output_is_unconfirmed(capsys):
     assert "Findings: 0 confirmed, 1 unconfirmed" in out
     assert "UNCONFIRMED  PE-PUT-POLICY" in out
     assert "user:judy -> admin-equivalent" in out
+
+
+ADD_USER_TO_GROUP_SELF = str(CORPUS_DIR / "047-add-user-to-group-self" / "scenario.json")
+ADD_USER_TO_GROUP_CONDITIONAL = str(CORPUS_DIR / "053-add-user-to-group-conditional" / "scenario.json")
+
+
+def test_add_user_to_group_text_output(capsys):
+    assert main(["analyze", ADD_USER_TO_GROUP_SELF, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-ADD-USER-TO-GROUP" in out
+    assert "user:alice -> admin-equivalent" in out
+    assert "iam:AddUserToGroup on arn:aws:iam::111122223333:group/admins" in out
+    assert "inline:group:admins:admin-full" in out
+
+
+def test_add_user_to_group_conditional_output_is_unconfirmed(capsys):
+    assert main(["analyze", ADD_USER_TO_GROUP_CONDITIONAL, "--fail-on-finding"]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 0 confirmed, 1 unconfirmed" in out
+    assert "UNCONFIRMED  PE-ADD-USER-TO-GROUP" in out
+    assert "user:ivan -> admin-equivalent" in out
