@@ -4,11 +4,13 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: two rules implemented.** `PE-PASSROLE-LAMBDA` (`iam:PassRole` +
-> Lambda → privileged role) and `PE-ASSUME-ROLE` (identity allow + trust policy
-> → role, including multi-hop chains). More rules, trust/external-exposure
-> analysis and the benchmark are planned. See [docs/design.md](docs/design.md)
-> for the design, evaluation semantics and known limitations.
+> **Status: two rules + trust-exposure analysis implemented.**
+> `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
+> `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
+> chains), and the `trust` command (per-role external-exposure classification
+> of trust policies). A subset of condition operators is evaluated. More rules
+> and the benchmark are planned. See [docs/design.md](docs/design.md) for the
+> design, evaluation semantics and known limitations.
 
 ## Quick start
 
@@ -27,6 +29,10 @@ python -m iam_pe list-rules
 python -m iam_pe analyze <snapshot.json> --format json      # machine-readable report
 python -m iam_pe analyze <snapshot.json> --format mermaid   # flowchart for docs
 python -m iam_pe analyze <snapshot.json> --fail-on-finding  # exit code 2 on confirmed findings
+
+python -m iam_pe trust <snapshot.json>                      # trust / external-exposure report
+python -m iam_pe trust <snapshot.json> --format json        # iam-pe.trust.report/v1
+python -m iam_pe trust <snapshot.json> --fail-on-external   # exit code 2 on external exposure
 ```
 
 ## Example
@@ -82,9 +88,10 @@ findings (`role:deploy-role → role:lambda-admin` and the two-hop chain):
 
 An `sts:AssumeRole` step needs both sides: an identity-policy allow for the
 caller and an allow in the target role's trust policy (including the documented
-principal forms: `"*"`, account ID, account-root ARN, exact ARN). If the trust
-statement carries a condition that cannot be evaluated yet, the chain is listed
-under `unconfirmed` instead of `findings` (scenario 006).
+principal forms: `"*"`, account ID, account-root ARN, exact ARN). The rules do
+not synthesize a caller request context, so a trust statement with any
+condition is still `UNKNOWN` for `PE-ASSUME-ROLE`: the chain is listed under
+`unconfirmed` instead of `findings` (scenario 006).
 
 ## How it works
 
@@ -92,8 +99,8 @@ under `unconfirmed` instead of `findings` (scenario 006).
    trust policies, managed/inline policies, optional permission boundaries.
 2. **Evaluate** each required action with a three-valued evaluator:
    `ALLOW` / `DENY` / `UNKNOWN`. Explicit deny wins; permission boundaries
-   filter; conditions that are not implemented yield `UNKNOWN`, never a silent
-   allow.
+   filter; conditions that are not implemented (or lack a known context value)
+   yield `UNKNOWN`, never a silent allow.
 3. **Rules** encode escalation primitives:
    - `PE-PASSROLE-LAMBDA`: for a principal `P` and a role `R` — `R` is
      admin-equivalent, `P` may `iam:PassRole` on `R`, `P` may
@@ -112,6 +119,59 @@ effective identity policies (including any permission boundary) allow `*` on
 `*`. The definition is intentionally narrow and documented in
 [docs/design.md](docs/design.md).
 
+**Conditions:** `StringEquals`, `StringNotEquals`, `StringLike`,
+`StringNotLike`, `ArnEquals`, `ArnLike`, `Bool` and `Null` are implemented
+(AND across keys/operators, OR across values for positive operators). When no
+request context is available, a missing context key yields `UNKNOWN`; set
+operators (`ForAnyValue:`, `ForAllValues:`), `...IfExists` and all other
+operators remain `UNKNOWN`.
+
+## Trust / external exposure (`trust`)
+
+`analyze` answers "can an in-account principal reach admin-equivalent
+permissions?"; `trust` answers a different question: "who does each role's
+trust policy allow to call `sts:AssumeRole`?" It reads the same snapshot and
+reports one exposure class per role:
+
+| Class | Meaning |
+|-------|---------|
+| `public` | Any AWS principal, with no condition that narrows an arbitrary caller (`Principal: "*"` etc.). Non-narrowing guards such as `sts:ExternalId` are listed under `restrictions`. |
+| `cross_account_wildcard` | Principals in another account matched by a wildcard (`StringLike` / `ArnLike` on `aws:PrincipalArn`, wildcard account condition). |
+| `cross_account_specific` | A named foreign account (root ARN or account ID) or exact foreign principal ARN. |
+| `guarded` | A nominal wildcard narrowed by `aws:PrincipalOrgID`, `aws:SourceArn`, `aws:SourceAccount` or `aws:SourceVpce`. |
+| `unknown` | Depends on unsupported semantics (`NotPrincipal`, `Federated`, wildcard in a principal ARN, unsupported conditions). |
+| `same_account` | Only principals in the role's own account. |
+| `none` | No `Allow sts:AssumeRole` for IAM principals (e.g. service-only trust). |
+
+Example — `corpus/012-trust-cross-account-root/scenario.json`:
+
+```
+Scenario: 012-trust-cross-account-root
+Roles: 1 total, 1 external (public=0, cross_account_wildcard=0, cross_account_specific=1, guarded=0; unknown=0, same_account=0, none=0)
+
+Role: role:partner-admin
+  exposure: cross_account_specific
+  statement[0] sid=PartnerAccount -> cross_account_specific
+    - trust allows any principal in foreign account 999988887777 with no condition
+  advisories: cross_account_without_external_id
+```
+
+Advisories:
+
+- `cross_account_without_external_id` — cross-account exposure without an
+  `sts:ExternalId` condition.
+- `wildcard_principal_arn_condition` — a `StringLike` / `ArnLike` condition on
+  `aws:PrincipalArn` (scenario 014).
+- `service_trust_without_source_conditions` — a service-principal trust
+  statement without `aws:SourceArn`, `aws:SourceAccount` or `aws:SourceVpce`
+  (scenario 016).
+
+JSON output uses schema `iam-pe.trust.report/v1`. `--fail-on-external` exits
+with code 2 when any role is `public`, `cross_account_wildcard`,
+`cross_account_specific` or `guarded`. Details and limitations (e.g. `Deny`
+statements are not netted against exposure classes) are in
+[docs/design.md](docs/design.md#trust--external-exposure-analysis-trust-command).
+
 ## Corpus
 
 `corpus/` holds labeled offline scenarios. It is written and committed **before**
@@ -129,8 +189,19 @@ the rules it tests (see git history), and labels are frozen
 | [007](corpus/007-assume-role-account-root-trust/README.md) | AssumeRole with an account-root trust principal | escalation |
 | [008](corpus/008-assume-role-no-identity-permission/README.md) | AssumeRole trust allow without an identity permission | no escalation |
 | [009](corpus/009-assume-role-public-trust/README.md) | AssumeRole with a public trust policy | escalation |
+| [010](corpus/010-trust-public/README.md) | Trust policy with `Principal: "*"` and no condition | trust exposure: `public` |
+| [011](corpus/011-trust-org-guarded/README.md) | Wildcard trust guarded by `aws:PrincipalOrgID` | trust exposure: `guarded` |
+| [012](corpus/012-trust-cross-account-root/README.md) | Trust to another account's root | trust exposure: `cross_account_specific` + missing-ExternalId advisory |
+| [013](corpus/013-trust-cross-account-external-id/README.md) | Cross-account trust with `sts:ExternalId` | trust exposure: `cross_account_specific`, restriction `sts:ExternalId` |
+| [014](corpus/014-trust-wildcard-principal-arn/README.md) | Wildcard `StringLike` condition on `aws:PrincipalArn` | trust exposure: `cross_account_wildcard` |
+| [015](corpus/015-trust-cross-account-specific-principal/README.md) | Trust to a specific role in another account | trust exposure: `cross_account_specific` |
+| [016](corpus/016-trust-service-without-source/README.md) | Service principal trust without source restrictions | trust exposure: `none` (IAM), service-trust advisory |
+| [017](corpus/017-trust-service-with-source-account/README.md) | Service principal trust with `aws:SourceAccount` | trust exposure: `none` (IAM), restriction `aws:SourceAccount` |
+| [018](corpus/018-trust-same-account-root/README.md) | Trust to the role's own account root | trust exposure: `same_account` |
 
-`tests/test_corpus.py` checks every scenario against its `expected.json`.
+`tests/test_corpus.py` checks every scenario's escalation ground truth against
+its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
+scenarios 010–018.
 
 ## Benchmark status
 
@@ -148,16 +219,25 @@ exist. Planned comparisons and methodology are in
 
 ## Limitations of the current slice
 
-- Conditions are not implemented: any statement with a `Condition` produces
-  `UNKNOWN`. A chain with no `DENY` but at least one `UNKNOWN` step is listed
-  under `unconfirmed`, not as a confirmed finding.
+- Conditions: only `StringEquals`, `StringNotEquals`, `StringLike`,
+  `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool` and `Null` are implemented;
+  set operators (`ForAnyValue:`, `ForAllValues:`), `...IfExists` and other
+  operators produce `UNKNOWN`. The rules evaluate with an empty request
+  context, so any conditional trust statement is `UNKNOWN` for
+  `PE-ASSUME-ROLE`; a chain with no `DENY` but at least one `UNKNOWN` step is
+  listed under `unconfirmed`, not as a confirmed finding.
 - Trust policies: `lambda.amazonaws.com` for the PassRole rule; for
   `PE-ASSUME-ROLE`, IAM callers are matched against `"*"`, account ID,
   account-root ARN or exact ARN (wildcards inside an ARN are not matched;
   `Federated` / `CanonicalUser` entries are not modeled); `NotPrincipal` yields
   `UNKNOWN`.
-- Snapshots are single-account: cross-account trust exposure ("who outside the
-  account can assume this role?") is the planned `trust` analysis, not an edge.
+- Trust exposure (`trust` command): `Deny` statements in trust policies are not
+  netted against exposure classes; only `sts:AssumeRole` is analyzed (not
+  `AssumeRoleWithSAML` / `AssumeRoleWithWebIdentity`); conditions are inspected
+  structurally (recognised guard keys only) — other keys make the statement
+  `unknown`.
+- Snapshots are single-account: cross-account trust exposure is reported by the
+  `trust` command, not as an edge in `analyze`.
 - The top-level `rule` field of a finding is the first edge's rule; per-edge
   rules are in `edges`.
 - Lambda function resource scoping uses the wildcard function ARN
@@ -174,6 +254,7 @@ src/iam_pe/            package (runtime: standard library only)
   matching.py          IAM wildcard matching
   evaluator.py         policy evaluation (ALLOW / DENY / UNKNOWN, boundaries, trust)
   conditions.py        condition evaluation (three-valued, operators added on demand)
+  trust.py             trust / external-exposure classification and report
   targets.py           admin-equivalent definition
   graph.py             edge types and BFS path search
   rules/               escalation rules (one module per rule)

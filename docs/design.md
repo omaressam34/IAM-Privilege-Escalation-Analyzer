@@ -11,12 +11,19 @@ verify, not as a fact.
 
 ## Status
 
-**Implemented so far:** two rules, `PE-PASSROLE-LAMBDA` and `PE-ASSUME-ROLE`,
-run end-to-end: snapshot JSON → evaluator → rules → graph → multi-hop path
-search → report (text / JSON / Mermaid).
+**Implemented so far:**
 
-Planned (see [Roadmap](#roadmap)): trust/external-exposure analysis, more
-rules, benchmark against existing tools.
+- two escalation rules, `PE-PASSROLE-LAMBDA` and `PE-ASSUME-ROLE`, run
+  end-to-end: snapshot JSON → evaluator → rules → graph → multi-hop path
+  search → report (text / JSON / Mermaid);
+- a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
+  `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
+  logic;
+- a separate `trust` command: per-role external-exposure classification of
+  trust policies (text / JSON).
+
+Planned (see [Roadmap](#roadmap)): more rules, benchmark against existing
+tools.
 
 ## Non-goals
 
@@ -93,9 +100,21 @@ Supported subset (slice):
 
 ### Three-valued logic (`UNKNOWN`)
 
-Conditions are implemented on demand as rules need them. In the current slice
-no condition operators are implemented, so **any statement that carries a
-`Condition` produces `UNKNOWN`** (the detail lists the unsupported condition).
+Conditions are implemented on demand as rules need them. `conditions.py`
+currently supports:
+
+| Operator | Semantics |
+|----------|-----------|
+| `StringEquals` / `StringNotEquals` | exact, case-sensitive string comparison |
+| `StringLike` / `StringNotLike` | IAM wildcard match (`*`, `?`), case-sensitive |
+| `ArnEquals` / `ArnLike` | ARN matched as a single string, wildcards honoured in both |
+| `Bool` | `"true"` / `"false"`, case-insensitive |
+| `Null` | presence check (`"true"` = key must be absent, `"false"` = key must be present) |
+
+Block semantics: operators and keys inside a `Condition` block are AND-combined;
+multiple values for one key are OR-combined for positive operators and must all
+fail to match for negated operators. Condition keys are matched
+case-insensitively.
 
 - `ALLOW` requires every matching allow to be definite and no unresolved deny.
 - If a request would be allowed but some matching statement (allow or deny)
@@ -104,11 +123,14 @@ no condition operators are implemented, so **any statement that carries a
   `ALLOW` or `UNKNOWN` (and none `DENY`) is reported under `unconfirmed` for
   manual review.
 - A statement whose condition evaluates to `FALSE` does not match.
-
-Future operators (added when a scenario requires them): `StringEquals`,
-`StringNotEquals`, `StringLike`, `StringNotLike`, `Bool`, `Null`, `ArnLike`,
-`ArnEquals`; set operators (`ForAnyValue:`, `ForAllValues:`) and `...IfExists`
-are deferred. Unsupported keys/operators remain `UNKNOWN`.
+- **Missing context key:** when the evaluator is called without a request
+  context (the escalation rules), a key absent from the context means "value
+  unknown" → `UNKNOWN` (a `FALSE` AND-combined with `UNKNOWN` is still `FALSE`).
+  `evaluate_condition(..., missing_is_false=True)` is used when the context is
+  a complete description of a hypothetical request: then an absent key means
+  the key is absent from the request → condition `FALSE` (except `Null`).
+- Unsupported operators (`ForAnyValue:`/`ForAllValues:` prefixes,
+  `...IfExists` suffixes, anything not in the table) remain `UNKNOWN`.
 
 ## Definitions
 
@@ -177,10 +199,12 @@ reported as a source.
 ### Known limitations of this rule
 
 - Single-account snapshots: cross-account trust exposure ("who outside the
-  account can assume this role?") is not an edge in this slice; that is the
-  separate trust/external-exposure analysis (planned).
-- Trust conditions are not evaluated yet, so conditional trust statements
-  produce `UNKNOWN` → unconfirmed chains.
+  account can assume this role?") is not an edge; that is the separate `trust`
+  analysis below.
+- Trust conditions are evaluated against an empty request context by the rules,
+  so any conditional trust statement (even one whose keys are supported) yields
+  `UNKNOWN` → unconfirmed chains. Rules do not synthesize caller context;
+  `trust` analysis does.
 - `NotPrincipal`, `Federated` and `CanonicalUser` principals are not modeled.
 
 ## Graph and path search
@@ -246,21 +270,81 @@ current corpus use a single rule).
 - `--fail-on-finding` exits with code 2 when `summary.findings > 0` (useful in
   CI). Invalid input exits with code 1.
 
-## Trust / external exposure analysis (planned, not implemented)
+## Trust / external exposure analysis (`trust` command)
 
-A separate slice reusing the evaluator's statement/condition logic:
+`python -m iam_pe trust <snapshot.json> [--format text|json] [--fail-on-external]`
+classifies every role's trust policy (schema `iam-pe.trust.report/v1`). It is a
+separate view from `analyze`: it asks "who does this role's trust policy allow
+to call `sts:AssumeRole`?", not "can an in-account principal reach admin?".
 
-- Per role: `exposure ∈ {public, cross_account_wildcard, cross_account_specific,
-  same_account, guarded, unknown}`.
-- Checks: `Principal: "*"` / `{"AWS": "*"}` without conditions; account-root
-  principals (`arn:aws:iam::<id>:root`) delegating to an entire account;
-  wildcards in `StringLike` conditions on `aws:PrincipalArn`; presence or
-  absence of `sts:ExternalId`; `aws:PrincipalOrgID` as a restriction;
-  service principals without `aws:SourceArn` / `aws:SourceAccount`
-  (confused-deputy pattern).
-- The same trust policy is evaluated against hypothetical caller contexts
-  (any AWS account, a specific foreign account, the public internet) instead of
-  a single request context.
+Exposure classes (headline per role = most severe across its Allow
+`sts:AssumeRole` statements; priority order as listed):
+
+| Class | Meaning |
+|-------|---------|
+| `public` | Any AWS principal; no condition that restricts an arbitrary caller (`Principal: "*"`, `{"AWS": "*"}`, or a condition that does not narrow the caller). Non-narrowing guards such as `sts:ExternalId` / `aws:SecureTransport` are still listed under `restrictions`. |
+| `cross_account_wildcard` | Principals in another account matched by a wildcard: `StringLike` / `ArnLike` on `aws:PrincipalArn` (e.g. `arn:aws:iam::999988887777:role/ci-*` or `arn:aws:iam::*:root`), a wildcard `aws:PrincipalAccount`, or a wildcard in the account field. |
+| `cross_account_specific` | A named foreign account (`arn:aws:iam::<id>:root` or 12-digit account ID) or an exact foreign principal ARN, including when narrowed by an exact `aws:PrincipalArn` / `aws:PrincipalAccount` condition. |
+| `guarded` | A nominal wildcard narrowed by a condition that does not pin a concrete principal: `aws:PrincipalOrgID`, `aws:SourceArn`, `aws:SourceAccount`, `aws:SourceVpce`. |
+| `unknown` | Depends on unsupported semantics: `NotPrincipal`, `Federated` / `CanonicalUser`, wildcard inside a principal ARN, `Not*` condition operators on narrowing keys, unsupported condition keys/operators, or contradictory scopes. |
+| `same_account` | Only principals in the role's own account (own-account root, account ID or exact own ARN; wildcard ARN within the own account). |
+| `none` | No `Allow sts:AssumeRole` for IAM principals (service-only trust, no trust policy, other actions only). |
+
+Per-statement classification:
+
+- Principal entries are parsed into tags: `any`, `foreign_account`,
+  `foreign_principal`, `same_account`, `same_principal`, `Service`, or
+  `unknown` (with a reason). Wildcards inside a `Principal` ARN are not valid
+  IAM matching and yield `unknown`; `{"AWS": "*"}` is `any`.
+- The `Condition` block is scanned structurally. Narrowing keys
+  (`aws:PrincipalArn`, `aws:PrincipalAccount`, `aws:PrincipalOrgID`,
+  `aws:SourceArn`, `aws:SourceAccount`, `aws:SourceVpce`) with
+  `StringEquals` / `ArnEquals` / `StringLike` / `ArnLike` produce a condition
+  scope; when several are AND-combined the most specific wins (`same_account` →
+  `cross_account_specific` → `cross_account_wildcard` → `guarded` → `public`).
+  Non-narrowing keys (`sts:ExternalId`, `aws:MultiFactorAuthPresent`,
+  `aws:SecureTransport`) are recorded as `restrictions` without changing the
+  scope. Any other key, a negated operator on a narrowing key, or an
+  unsupported operator makes the statement `unknown`.
+- Effective scope: `any` takes the condition scope (or `public`); a
+  same-account base stays `same_account` unless the condition scope contradicts
+  it (`unknown`); a foreign base takes the condition scope for
+  `same_account` / `cross_account_*` and otherwise stays
+  `cross_account_specific` with guards listed.
+
+Restrictions are rendered as `Key=value` (multiple values joined with `|`).
+
+Advisories (deterministic reasons attached to statements, roles and the JSON
+report):
+
+- `cross_account_without_external_id` — statement/role exposure is
+  `cross_account_specific` or `cross_account_wildcard` and no
+  `sts:ExternalId` condition is present.
+- `wildcard_principal_arn_condition` — a `StringLike` / `ArnLike` condition is
+  used on `aws:PrincipalArn`.
+- `service_trust_without_source_conditions` — a service-principal Allow
+  statement has none of `aws:SourceArn`, `aws:SourceAccount`,
+  `aws:SourceVpce` (confused-deputy hardening guidance).
+
+`--fail-on-external` exits with code 2 when any role is in an external class
+(`public`, `cross_account_wildcard`, `cross_account_specific`, `guarded`).
+
+### Known limitations of the trust analysis
+
+- `Deny` statements in trust policies are not netted against exposure classes:
+  only `Allow sts:AssumeRole` statements are classified (an Allow paired with a
+  matching Deny is still reported).
+- Only `sts:AssumeRole` is analyzed; `sts:AssumeRoleWithSAML`,
+  `sts:AssumeRoleWithWebIdentity` and `sts:TagSession` are ignored.
+- Conditions are inspected structurally rather than by evaluating a full set of
+  probe requests; `aws:PrincipalOrgID` assumes the principal can be in the
+  organization (it is reported as `guarded`, not resolved against an org
+  membership list).
+- Cross-account `Deny` and organization-level guards (`aws:PrincipalOrgPaths`)
+  are not modeled; multiple accounts are not resolved beyond the ARN account
+  field.
+- A snapshot is still single-account: roles in foreign accounts are represented
+  only by their ARN/account ID in trust policies.
 
 ## Corpus methodology
 
@@ -274,6 +358,9 @@ A separate slice reusing the evaluator's statement/condition logic:
   (e.g. Hacking The Cloud, CloudGoat write-ups).
 - **Tests:** `tests/test_corpus.py` checks that the analyzer's confirmed paths
   and unconfirmed flag match `expected.json` for every scenario.
+  `tests/test_trust_corpus.py` checks the `trust` block (role, exposure,
+  restrictions, advisories, services) for the trust-exposure scenarios
+  (010–018).
 
 ## Benchmark methodology (planned, not yet run)
 
@@ -313,7 +400,8 @@ Rules:
 2. ~~Vertical slice: `PE-PASSROLE-LAMBDA` end-to-end + tests.~~ Done.
 3. ~~`PE-ASSUME-ROLE` (identity + trust preconditions) and multi-hop paths;
    scenarios 004–009 committed first.~~ Done.
-4. Trust / external exposure slice (scenarios first).
+4. ~~Trust / external exposure slice: scenarios 010–018 committed first,
+   `trust` command + condition operator subset implemented.~~ Done.
 5. More rules, one at a time, each preceded by committed scenarios:
    `iam:CreatePolicyVersion` / `iam:SetDefaultPolicyVersion`,
    `iam:Attach*Policy` / `iam:Put*Policy`, `iam:AddUserToGroup`,

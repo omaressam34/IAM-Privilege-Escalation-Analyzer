@@ -80,3 +80,40 @@ def test_invalid_snapshot_returns_error(tmp_path, capsys):
     bad.write_text('{"schema": "nope"}', encoding="utf-8")
     assert main(["analyze", str(bad)]) == 1
     assert "unsupported schema" in capsys.readouterr().err
+
+
+PUBLIC_TRUST = str(CORPUS_DIR / "010-trust-public" / "scenario.json")
+SAME_ACCOUNT_TRUST = str(CORPUS_DIR / "018-trust-same-account-root" / "scenario.json")
+
+
+def test_trust_json_output(capsys):
+    assert main(["trust", PUBLIC_TRUST, "--format", "json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["schema"] == "iam-pe.trust.report/v1"
+    assert report["summary"]["external"] == 1
+    assert report["summary"]["public"] == 1
+    role = report["roles"][0]
+    assert role["role"] == "role:public-admin"
+    assert role["exposure"] == "public"
+    assert role["statements"][0]["reasons"]
+
+
+def test_trust_text_output(capsys):
+    assert main(["trust", PUBLIC_TRUST]) == 0
+    out = capsys.readouterr().out
+    assert "Scenario: 010-trust-public" in out
+    assert "Role: role:public-admin" in out
+    assert "exposure: public" in out
+
+
+def test_trust_fail_on_external_exit_code(capsys):
+    assert main(["trust", PUBLIC_TRUST, "--fail-on-external"]) == 2
+    capsys.readouterr()
+    assert main(["trust", SAME_ACCOUNT_TRUST, "--fail-on-external"]) == 0
+    out = capsys.readouterr().out
+    assert "exposure: same_account" in out
+
+
+def test_trust_missing_file_returns_error(capsys):
+    assert main(["trust", "does-not-exist.json"]) == 1
+    assert "error:" in capsys.readouterr().err

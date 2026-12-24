@@ -44,7 +44,7 @@ class Decision:
         return self.effect is Effect.ALLOW
 
 
-def _statement_action_matches(statement: Statement, action: str) -> bool:
+def statement_action_matches(statement: Statement, action: str) -> bool:
     if statement.not_actions is not None:
         return not any(action_matches(pattern, action) for pattern in statement.not_actions)
     return any(action_matches(pattern, action) for pattern in statement.actions)
@@ -77,7 +77,7 @@ def _eval_policy_set(
 
     for policy in policies:
         for index, statement in enumerate(policy.statements):
-            if not _statement_action_matches(statement, action):
+            if not statement_action_matches(statement, action):
                 continue
             if not _statement_resource_matches(statement, resource):
                 continue
@@ -232,7 +232,7 @@ def _eval_trust(
     unknowns: list[Evidence] = []
 
     for index, statement in enumerate(trust.statements):
-        if not _statement_action_matches(statement, "sts:AssumeRole"):
+        if not statement_action_matches(statement, "sts:AssumeRole"):
             continue
         if statement.not_principal is not None:
             unknowns.append(
