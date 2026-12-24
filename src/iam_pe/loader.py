@@ -1,0 +1,237 @@
+"""Load offline account snapshots (``iam-pe.snapshot/v1``) into the data model."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from .models import Account, PolicyDocument, Principal, Statement
+
+SNAPSHOT_SCHEMA = "iam-pe.snapshot/v1"
+
+
+class SnapshotError(ValueError):
+    """Raised when a snapshot or policy document is malformed."""
+
+
+def load_snapshot(path: str | Path) -> Account:
+    path = Path(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise SnapshotError(f"{path}: invalid JSON: {exc}") from exc
+    return parse_snapshot(data, source=str(path))
+
+
+def _as_str_tuple(value: Any, where: str) -> tuple[str, ...]:
+    if isinstance(value, str):
+        return (value,)
+    if isinstance(value, list) and value and all(isinstance(item, str) for item in value):
+        return tuple(value)
+    raise SnapshotError(f"{where}: expected a string or a non-empty list of strings")
+
+
+def _normalize_principal(value: Any, where: str) -> dict[str, tuple[str, ...]]:
+    if isinstance(value, str):
+        if value != "*":
+            raise SnapshotError(f"{where}: a string principal must be '*'")
+        return {"*": ("*",)}
+    if not isinstance(value, dict) or not value:
+        raise SnapshotError(f"{where}: expected '*' or a non-empty object")
+    out: dict[str, tuple[str, ...]] = {}
+    for kind, entries in value.items():
+        if kind == "*":
+            out["*"] = ("*",)
+            continue
+        out[kind] = _as_str_tuple(entries, f"{where}.{kind}")
+    return out
+
+
+def _parse_statement(raw: Any, where: str, *, is_trust: bool) -> Statement:
+    if not isinstance(raw, dict):
+        raise SnapshotError(f"{where}: statement must be a JSON object")
+
+    effect_raw = raw.get("Effect")
+    if not isinstance(effect_raw, str) or effect_raw.lower() not in ("allow", "deny"):
+        raise SnapshotError(f"{where}: 'Effect' must be 'Allow' or 'Deny'")
+    effect = "Allow" if effect_raw.lower() == "allow" else "Deny"
+
+    has_action = "Action" in raw
+    has_not_action = "NotAction" in raw
+    if has_action == has_not_action:
+        raise SnapshotError(f"{where}: exactly one of 'Action' or 'NotAction' is required")
+    if has_action:
+        actions = _as_str_tuple(raw["Action"], f"{where}.Action")
+        not_actions = None
+    else:
+        actions = ()
+        not_actions = _as_str_tuple(raw["NotAction"], f"{where}.NotAction")
+
+    has_resource = "Resource" in raw
+    has_not_resource = "NotResource" in raw
+    if has_resource and has_not_resource:
+        raise SnapshotError(f"{where}: 'Resource' and 'NotResource' are mutually exclusive")
+    if has_resource:
+        resources = _as_str_tuple(raw["Resource"], f"{where}.Resource")
+        not_resources = None
+    elif has_not_resource:
+        resources = ()
+        not_resources = _as_str_tuple(raw["NotResource"], f"{where}.NotResource")
+    else:
+        if not is_trust:
+            raise SnapshotError(f"{where}: 'Resource' or 'NotResource' is required")
+        resources = ()
+        not_resources = None
+
+    if "Principal" in raw and "NotPrincipal" in raw:
+        raise SnapshotError(f"{where}: 'Principal' and 'NotPrincipal' are mutually exclusive")
+    principal = _normalize_principal(raw["Principal"], f"{where}.Principal") if "Principal" in raw else None
+    not_principal = _normalize_principal(raw["NotPrincipal"], f"{where}.NotPrincipal") if "NotPrincipal" in raw else None
+
+    condition = raw.get("Condition")
+    if condition is not None and not isinstance(condition, dict):
+        raise SnapshotError(f"{where}: 'Condition' must be an object")
+
+    sid = raw.get("Sid")
+    if sid is not None and not isinstance(sid, str):
+        raise SnapshotError(f"{where}: 'Sid' must be a string")
+
+    return Statement(
+        sid=sid,
+        effect=effect,
+        actions=actions,
+        not_actions=not_actions,
+        resources=resources,
+        not_resources=not_resources,
+        principal=principal,
+        not_principal=not_principal,
+        condition=condition,
+    )
+
+
+def parse_policy(doc: Any, name: str, *, is_trust: bool = False) -> PolicyDocument:
+    if not isinstance(doc, dict):
+        raise SnapshotError(f"{name}: policy document must be a JSON object")
+    raw_statements = doc.get("Statement")
+    if isinstance(raw_statements, dict):
+        raw_statements = [raw_statements]
+    if not isinstance(raw_statements, list) or not raw_statements:
+        raise SnapshotError(f"{name}: 'Statement' must be a non-empty list or object")
+    statements = tuple(
+        _parse_statement(raw, f"{name}.Statement[{index}]", is_trust=is_trust)
+        for index, raw in enumerate(raw_statements)
+    )
+    return PolicyDocument(name=name, statements=statements, raw=doc)
+
+
+def _policies_map(definition: dict[str, Any], key: str, where: str) -> dict[str, Any]:
+    value = definition.get(key) or {}
+    if not isinstance(value, dict):
+        raise SnapshotError(f"{where}: '{key}' must be an object")
+    return value
+
+
+def _str_list(definition: dict[str, Any], key: str, where: str) -> list[str]:
+    value = definition.get(key) or []
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise SnapshotError(f"{where}: '{key}' must be a list of strings")
+    return value
+
+
+def _fill_policies(
+    principal: Principal,
+    definition: dict[str, Any],
+    managed: dict[str, PolicyDocument],
+    group_policies: dict[str, dict[str, PolicyDocument]],
+    where: str,
+    *,
+    allow_groups: bool,
+) -> None:
+    for policy_name, doc in _policies_map(definition, "inline_policies", where).items():
+        principal.inline_policies[policy_name] = parse_policy(doc, f"inline:{principal.id}:{policy_name}")
+
+    for managed_name in _str_list(definition, "managed_policies", where):
+        if managed_name not in managed:
+            raise SnapshotError(f"{where}: references unknown managed policy {managed_name!r}")
+        principal.managed_policies[managed_name] = managed[managed_name]
+
+    boundary = definition.get("boundary")
+    if boundary is not None:
+        principal.boundary = parse_policy(boundary, f"boundary:{principal.id}")
+
+    if allow_groups:
+        for group_name in _str_list(definition, "groups", where):
+            if group_name not in group_policies:
+                raise SnapshotError(f"{where}: references unknown group {group_name!r}")
+            for policy_name, policy in group_policies[group_name].items():
+                principal.group_policies[f"group:{group_name}:{policy_name}"] = policy
+
+
+def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
+    if not isinstance(data, dict):
+        raise SnapshotError(f"{source}: snapshot must be a JSON object")
+    schema = data.get("schema")
+    if schema != SNAPSHOT_SCHEMA:
+        raise SnapshotError(f"{source}: unsupported schema {schema!r} (expected {SNAPSHOT_SCHEMA!r})")
+    for key in ("name", "account_id", "region"):
+        if not isinstance(data.get(key), str) or not data[key]:
+            raise SnapshotError(f"{source}: '{key}' must be a non-empty string")
+    account_id: str = data["account_id"]
+
+    managed_raw = data.get("managed_policies") or {}
+    if not isinstance(managed_raw, dict):
+        raise SnapshotError(f"{source}: 'managed_policies' must be an object")
+    managed = {name: parse_policy(doc, f"managed:{name}") for name, doc in managed_raw.items()}
+
+    groups_raw = data.get("groups") or {}
+    if not isinstance(groups_raw, dict):
+        raise SnapshotError(f"{source}: 'groups' must be an object")
+    group_policies: dict[str, dict[str, PolicyDocument]] = {}
+    for group_name, group_def in groups_raw.items():
+        where = f"{source}: group {group_name!r}"
+        if not isinstance(group_def, dict):
+            raise SnapshotError(f"{where} must be an object")
+        policies: dict[str, PolicyDocument] = {}
+        for policy_name, doc in _policies_map(group_def, "inline_policies", where).items():
+            policies[policy_name] = parse_policy(doc, f"inline:group:{group_name}:{policy_name}")
+        for managed_name in _str_list(group_def, "managed_policies", where):
+            if managed_name not in managed:
+                raise SnapshotError(f"{where}: references unknown managed policy {managed_name!r}")
+            policies[managed_name] = managed[managed_name]
+        group_policies[group_name] = policies
+
+    principals: dict[str, Principal] = {}
+
+    users_raw = data.get("users") or {}
+    if not isinstance(users_raw, dict):
+        raise SnapshotError(f"{source}: 'users' must be an object")
+    for user_name, user_def in users_raw.items():
+        where = f"{source}: user {user_name!r}"
+        if not isinstance(user_def, dict):
+            raise SnapshotError(f"{where} must be an object")
+        principal = Principal(kind="user", name=user_name, arn=f"arn:aws:iam::{account_id}:user/{user_name}")
+        _fill_policies(principal, user_def, managed, group_policies, where, allow_groups=True)
+        principals[principal.id] = principal
+
+    roles_raw = data.get("roles") or {}
+    if not isinstance(roles_raw, dict):
+        raise SnapshotError(f"{source}: 'roles' must be an object")
+    for role_name, role_def in roles_raw.items():
+        where = f"{source}: role {role_name!r}"
+        if not isinstance(role_def, dict):
+            raise SnapshotError(f"{where} must be an object")
+        principal = Principal(kind="role", name=role_name, arn=f"arn:aws:iam::{account_id}:role/{role_name}")
+        _fill_policies(principal, role_def, managed, group_policies, where, allow_groups=False)
+        trust = role_def.get("trust_policy")
+        if trust is not None:
+            principal.trust_policy = parse_policy(trust, f"trust:{principal.id}", is_trust=True)
+        principals[principal.id] = principal
+
+    return Account(
+        schema=schema,
+        name=data["name"],
+        account_id=account_id,
+        region=data["region"],
+        principals=principals,
+    )
