@@ -94,6 +94,16 @@ Offline account snapshots with human-written ground-truth labels.
 | [086](086-update-function-code-boundary/README.md) | Permission boundary blocks lambda:InvokeFunction | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (boundary filters invoke) |
 | [087](087-update-function-code-other-function/README.md) | Update permissions scoped to a different, non-admin function | no escalation | original | `PE-UPDATE-FUNCTION-CODE` (function ARN scoping) |
 | [088](088-update-function-code-conditional-trust/README.md) | Function role's Lambda trust policy has an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-UPDATE-FUNCTION-CODE` (UNKNOWN trust condition → unconfirmed) |
+| [089](089-create-access-key-admin/README.md) | CreateAccessKey for an admin-equivalent user | **escalation** (`user:alice` → `user:admin-user`) | original | `PE-CREATE-ACCESS-KEY` (create key for admin user) |
+| [090](090-create-access-key-wildcard/README.md) | CreateAccessKey on a wildcard user ARN | **escalation** (`user:bob` → `user:admin-user`) | original | `PE-CREATE-ACCESS-KEY` (wildcard user ARN) |
+| [091](091-create-access-key-self/README.md) | CreateAccessKey scoped to the caller's own user | no escalation | original | `PE-CREATE-ACCESS-KEY` (self skipped) |
+| [092](092-create-access-key-deny/README.md) | CreateAccessKey allow overridden by an explicit Deny | no escalation | original | `PE-CREATE-ACCESS-KEY` (explicit deny) |
+| [093](093-create-access-key-conditional/README.md) | CreateAccessKey behind an unresolved condition | no confirmed escalation; unconfirmed chain | original | `PE-CREATE-ACCESS-KEY` (UNKNOWN condition → unconfirmed) |
+| [094](094-create-access-key-not-admin/README.md) | CreateAccessKey for a non-privileged user | no escalation | original | `PE-CREATE-ACCESS-KEY` (target not privileged) |
+| [095](095-create-access-key-role-caller/README.md) | A role creates an access key for an admin user | **escalation** (`role:ops-role` → `user:admin-user`) | original | `PE-CREATE-ACCESS-KEY` (role caller) |
+| [096](096-create-access-key-boundary/README.md) | Permission boundary blocks CreateAccessKey | no escalation | original | `PE-CREATE-ACCESS-KEY` (boundary filters create) |
+| [097](097-create-access-key-multi-hop/README.md) | Assume a role that creates an access key for an admin user | **escalation** (2 findings, 2 hops) | original | `PE-CREATE-ACCESS-KEY` + `PE-ASSUME-ROLE` (multi-hop) |
+| [098](098-create-access-key-multiple-admins/README.md) | Wildcard CreateAccessKey exposes multiple admin users | **escalation** (one finding per admin user) | original | `PE-CREATE-ACCESS-KEY` (one edge per admin user) |
 
 ## Scenario file format
 
@@ -135,7 +145,8 @@ Each scenario directory contains:
       "boundary": { }
     }
   },
-  "managed_policies": {"<name>": { }}
+  "managed_policies": {"<name>": { }},
+  "functions": {"<function-name>": {"role": "<role name>"}}
 }
 ```
 

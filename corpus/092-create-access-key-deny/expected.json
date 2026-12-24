@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreateAccessKey scenario; see 092-create-access-key-deny/README.md and corpus/INDEX.md."
+}

@@ -1,0 +1,60 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "095-create-access-key-role-caller",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "admin-user": {
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {
+    "ops-role": {
+      "trust_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AccountRoot",
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::111122223333:root"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      },
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CreateAccessKey",
+              "Effect": "Allow",
+              "Action": "iam:CreateAccessKey",
+              "Resource": "arn:aws:iam::111122223333:user/admin-user"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": null
+    }
+  },
+  "managed_policies": {},
+  "functions": {}
+}

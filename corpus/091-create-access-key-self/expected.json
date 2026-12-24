@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreateAccessKey scenario; see 091-create-access-key-self/README.md and corpus/INDEX.md."
+}

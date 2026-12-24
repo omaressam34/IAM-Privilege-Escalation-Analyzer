@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "user:admin-user",
+      "rule": "PE-CREATE-ACCESS-KEY",
+      "path": [
+        "user:alice",
+        "user:admin-user"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreateAccessKey scenario; see 089-create-access-key-admin/README.md and corpus/INDEX.md."
+}
