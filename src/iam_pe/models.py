@@ -45,6 +45,7 @@ class Principal:
     group_policies: dict[str, PolicyDocument] = field(default_factory=dict)
     boundary: PolicyDocument | None = None
     trust_policy: PolicyDocument | None = None
+    groups: tuple[str, ...] = ()
 
     @property
     def id(self) -> str:

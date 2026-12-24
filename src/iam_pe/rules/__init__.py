@@ -5,11 +5,17 @@ from __future__ import annotations
 from ..graph import RuleResult
 from ..models import Account
 from .assume_role import AssumeRoleRule
+from .attach_policy import AttachPolicyRule
 from .base import Rule
 from .create_policy_version import CreatePolicyVersionRule
 from .passrole_lambda import PassRoleLambdaRule
 
-RULES: tuple[Rule, ...] = (PassRoleLambdaRule(), AssumeRoleRule(), CreatePolicyVersionRule())
+RULES: tuple[Rule, ...] = (
+    PassRoleLambdaRule(),
+    AssumeRoleRule(),
+    CreatePolicyVersionRule(),
+    AttachPolicyRule(),
+)
 
 
 def run_rules(account: Account) -> RuleResult:

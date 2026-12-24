@@ -13,9 +13,10 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- three escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE` and
-  `PE-CREATE-POLICY-VERSION` — run end-to-end: snapshot JSON → evaluator →
-  rules → graph → multi-hop path search → report (text / JSON / Mermaid);
+- four escalation rules — `PE-PASSROLE-LAMBDA`, `PE-ASSUME-ROLE`,
+  `PE-CREATE-POLICY-VERSION` and `PE-ATTACH-POLICY` — run end-to-end:
+  snapshot JSON → evaluator → rules → graph → multi-hop path search → report
+  (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
   `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
   logic;
@@ -65,6 +66,12 @@ scenario.json ──▶ loader ──▶ Account model
 See [corpus/INDEX.md](../corpus/INDEX.md) for the format and examples. Policy
 documents inside the snapshot are ordinary AWS policy JSON, so the same
 documents can be extracted and given to other tools.
+
+The loader resolves each user's `groups` list into `Principal.groups` (a tuple
+of group names) in addition to merging the group's policies into
+`Principal.group_policies`. Group membership is therefore known even for a
+group that currently has no policies (needed by `PE-ATTACH-POLICY`, scenarios
+029–037).
 
 ## Evaluation semantics
 
@@ -285,6 +292,74 @@ emitted and any principal that can assume `R` inherits the chain
 - When several policies are exploitable for the same source, only one witness
   edge/finding is reported.
 
+## Rule: `PE-ATTACH-POLICY`
+
+"Attach AdministratorAccess to yourself, your group, or a role you can assume."
+
+`iam:AttachUserPolicy`, `iam:AttachGroupPolicy` and `iam:AttachRolePolicy`
+attach a managed policy to a user, group or role. The AWS managed policy
+`arn:aws:iam::aws:policy/AdministratorAccess` allows `*` on `*`, so a principal
+that may attach managed policies to an identity it can use gains
+admin-equivalent permissions. The resource checked by IAM for these actions is
+the target user, group or role ARN (the attached policy ARN is a request
+parameter, not a resource).
+
+For every principal `P` (user or role), candidates in this order:
+
+| # | Candidate | Attach decision | Affected principal / post-attach probe |
+|---|-----------|-----------------|----------------------------------------|
+| 1 | `P` is a user; `iam:AttachUserPolicy` on `P.arn` | `evaluate(P, "iam:AttachUserPolicy", "arn:aws:iam::<acct>:user/<name>")` | copy of `P` with `AdministratorAccess` added to `managed_policies`; probe `*` on `*` |
+| 2 | `P` is a user and member of group `G` (`P.groups`, sorted); `iam:AttachGroupPolicy` on `arn:aws:iam::<acct>:group/<G>` | `evaluate(P, "iam:AttachGroupPolicy", group ARN)` | copy of `P` with `AdministratorAccess` added to `group_policies` under `group:<G>:<ADMINISTRATOR_ACCESS_ARN>`; probe `*` on `*` |
+| 3 | `iam:AttachRolePolicy` on role `R` with `R == P` (role self-attach) | `evaluate(P, "iam:AttachRolePolicy", R.arn)` | copy of `R` with `AdministratorAccess` added to `managed_policies`; probe `*` on `*` |
+| 4 | `iam:AttachRolePolicy` on another role `R`, and `P` may assume `R` | `evaluate(P, "iam:AttachRolePolicy", R.arn)` + `evaluate(P, "sts:AssumeRole", R.arn)` + `principal_can_assume(account, R, P)` | copy of `R` with `AdministratorAccess` added; probe `*` on `*` for `R` |
+
+- The synthetic attached document is parsed once as
+  `attached:AdministratorAccess` (`Sid: AdministratorAccess`, `Allow * on *`)
+  and keyed by `ADMINISTRATOR_ACCESS_ARN` in `managed_policies` (or
+  `group:<G>:<ADMINISTRATOR_ACCESS_ARN>` in `group_policies`), so it does not
+  overwrite a snapshot policy of the same name. Report evidence names it
+  `attached:AdministratorAccess`.
+- A definite `DENY` in any step disqualifies the candidate. The post-attach
+  probe runs through the same evaluator, so permission boundaries and explicit
+  denies in other policies still block admin-equivalence (scenarios 034 and the
+  role-boundary unit test).
+- Roles are probed once per snapshot: for each role not already admin-equivalent
+  the post-attach probe is computed; a `DENY` excludes the role from candidates.
+  Roles that are **already** admin-equivalent are skipped entirely: attaching
+  `AdministratorAccess` adds nothing, and assuming them is already reported by
+  `PE-ASSUME-ROLE` (scenario 037).
+- Steps per candidate: (1) attach call, (2) post-attach `*` on `*` probe; role
+  assumption candidates add (3) identity allow for `sts:AssumeRole`,
+  (4) trust allow. All `ALLOW` → confirmed edge `P → admin-equivalent`; no
+  `DENY` but at least one `UNKNOWN` → unconfirmed edge (scenario 035).
+- One witness per source principal: candidates are generated in the order
+  above; the first confirmed candidate is emitted, otherwise the first
+  unconfirmed one.
+
+Chains compose through `PE-ASSUME-ROLE` exactly as with `PE-CREATE-POLICY-VERSION`:
+a role can self-attach via `AttachRolePolicy` on its own ARN and emit
+`R → admin-equivalent`, and a principal that can assume `R` inherits the chain.
+
+### Known limitations of this rule
+
+- Only the three `Attach*Policy` actions are modeled, each on its respective
+  resource ARN (user / group / role). `iam:PutUserPolicy`,
+  `iam:PutGroupPolicy` and `iam:PutRolePolicy` (inline policies) as well as
+  permissions-boundary attachment (`iam:PutUserPermissionsBoundary`,
+  `iam:PutRolePermissionsBoundary`, `iam:Delete*PermissionsBoundary`) are
+  separate future rules.
+- The attached policy is fixed to the AWS managed `AdministratorAccess`
+  document; any other admin-granting managed policy is the same capability, so
+  this is a sufficient witness and not a restriction on the attack.
+- Attaching a policy to another user, or to a group the caller is not a member
+  of, is not reported as the caller's escalation (it grants admin to a different
+  identity and gives the caller nothing unless the caller can act as that
+  identity, which the model does not allow for users).
+- Policy ARNs use the path-less form `arn:aws:iam::<account-id>:<user|group|role>/<name>`;
+  paths in ARNs are not represented in the snapshot schema.
+- When several candidates are exploitable for the same source, only one witness
+  edge/finding is reported.
+
 ## Graph and path search
 
 - Nodes: principal IDs (`user:alice`, `role:lambda-admin`), plus the virtual
@@ -301,8 +376,9 @@ Paths may be multi-hop: `find_paths` walks edges from every rule, so chains
 such as `user:alice → role:deploy-role → role:lambda-admin` are reported as one
 finding whose `path` lists the nodes in order and whose `steps` concatenate
 each edge's steps. Every edge keeps its own `rule` in the report's `edges`
-list; the top-level `rule` field is the first edge's rule (all chains in the
-current corpus use a single rule).
+list; the top-level `rule` field is the first edge's rule (for example scenario
+027's two-hop finding has `rule: PE-ASSUME-ROLE` with edges
+`[PE-ASSUME-ROLE, PE-CREATE-POLICY-VERSION]`).
 
 ## Report schema (`iam-pe.report/v1`)
 
@@ -486,9 +562,11 @@ Rules:
    `trust` command + condition operator subset implemented.~~ Done.
 5. More rules, one at a time, each preceded by committed scenarios:
    ~~`iam:CreatePolicyVersion` (`PE-CREATE-POLICY-VERSION`, scenarios
-   019–027, pre-implementation commit `f35a863`)~~ Done. Remaining:
+   019–027, pre-implementation commit `f35a863`),
+   `iam:Attach*Policy` (`PE-ATTACH-POLICY`, scenarios 028–037,
+   pre-implementation commit `8fd6e8d`)~~ Done. Remaining:
    `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
-   schema), `iam:Attach*Policy` / `iam:Put*Policy`, `iam:AddUserToGroup`,
+   schema), `iam:Put*Policy` (inline policies), `iam:AddUserToGroup`,
    `iam:UpdateAssumeRolePolicy`, PassRole + EC2, `lambda:UpdateFunctionCode`,
    `iam:CreateAccessKey` / `iam:UpdateLoginProfile`.
 6. Conditions on demand: implement operators as scenarios require them.

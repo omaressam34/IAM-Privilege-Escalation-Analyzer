@@ -69,6 +69,7 @@ def test_list_rules(capsys):
     assert "PE-PASSROLE-LAMBDA" in out
     assert "PE-ASSUME-ROLE" in out
     assert "PE-CREATE-POLICY-VERSION" in out
+    assert "PE-ATTACH-POLICY" in out
 
 
 def test_missing_file_returns_error(capsys):
@@ -130,3 +131,25 @@ def test_create_policy_version_text_output(capsys):
     assert "role:ops-role -> admin-equivalent" in out
     assert "path: user:kate -> role:ops-role -> admin-equivalent" in out
     assert "PE-CREATE-POLICY-VERSION" in out
+
+
+ATTACH_ROLE_ASSUME = str(CORPUS_DIR / "030-attach-role-policy-assume" / "scenario.json")
+ATTACH_CONDITIONAL = str(CORPUS_DIR / "035-attach-policy-conditional" / "scenario.json")
+
+
+def test_attach_policy_text_output(capsys):
+    assert main(["analyze", ATTACH_ROLE_ASSUME, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-ATTACH-POLICY" in out
+    assert "user:grace -> admin-equivalent" in out
+    assert "iam:AttachRolePolicy on arn:aws:iam::111122223333:role/ops-role" in out
+    assert "attached:AdministratorAccess" in out
+
+
+def test_attach_policy_conditional_output_is_unconfirmed(capsys):
+    assert main(["analyze", ATTACH_CONDITIONAL, "--fail-on-finding"]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 0 confirmed, 1 unconfirmed" in out
+    assert "UNCONFIRMED  PE-ATTACH-POLICY" in out
+    assert "user:judy -> admin-equivalent" in out

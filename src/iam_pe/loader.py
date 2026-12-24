@@ -161,7 +161,9 @@ def _fill_policies(
         principal.boundary = parse_policy(boundary, f"boundary:{principal.id}")
 
     if allow_groups:
-        for group_name in _str_list(definition, "groups", where):
+        group_names = _str_list(definition, "groups", where)
+        principal.groups = tuple(group_names)
+        for group_name in group_names:
             if group_name not in group_policies:
                 raise SnapshotError(f"{where}: references unknown group {group_name!r}")
             for policy_name, policy in group_policies[group_name].items():

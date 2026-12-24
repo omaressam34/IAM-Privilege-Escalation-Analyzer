@@ -4,15 +4,16 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: three rules + trust-exposure analysis implemented.**
+> **Status: four rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
-> version to gain admin-equivalent permissions), and the `trust` command
-> (per-role external-exposure classification of trust policies). A subset of
-> condition operators is evaluated. More rules and the benchmark are planned.
-> See [docs/design.md](docs/design.md) for the design, evaluation semantics and
-> known limitations.
+> version to gain admin-equivalent permissions), `PE-ATTACH-POLICY` (attach
+> `AdministratorAccess` to yourself, your group, or a role you can assume), and
+> the `trust` command (per-role external-exposure classification of trust
+> policies). A subset of condition operators is evaluated. More rules and the
+> benchmark are planned. See [docs/design.md](docs/design.md) for the design,
+> evaluation semantics and known limitations.
 
 ## Quick start
 
@@ -118,6 +119,26 @@ permissions (`corpus/027-create-policy-version-role-chain/scenario.json` shows a
 role that rewrites its own policy and a user who can assume that role, producing
 the two-hop path `user:kate -> role:ops-role -> admin-equivalent`).
 
+Managed-policy attachment example — `corpus/029-attach-group-policy-self/scenario.json`
+(`user/bob` is a member of the empty group `developers` and may attach managed
+policies to it; the rule detects the resulting admin-equivalence through group
+membership):
+
+```
+Scenario: 029-attach-group-policy-self
+Findings: 1 confirmed, 0 unconfirmed
+
+[F-001] HIGH  PE-ATTACH-POLICY
+  user:bob -> admin-equivalent
+    1. iam:AttachGroupPolicy on arn:aws:iam::111122223333:group/developers  [ALLOW]
+       what: Attach arn:aws:iam::aws:policy/AdministratorAccess to group developers
+       evidence: inline:user:bob:attach (Allow, sid=AttachToGroup)
+    2. * on *  [ALLOW]
+       what: After AdministratorAccess is attached to group developers, user:bob is admin-equivalent
+       evidence: attached:AdministratorAccess (Allow, sid=AdministratorAccess)
+  remediation: Restrict iam:AttachUserPolicy, iam:AttachGroupPolicy and iam:AttachRolePolicy (including wildcards such as iam:Attach*Policy) to administrators. Do not let a principal attach managed policies to itself, to groups it belongs to, or to roles it can assume; where delegation is required, scope the action to specific low-impact policies with aws:PolicyARN conditions, and use permission boundaries / SCPs to cap effective permissions.
+```
+
 ## How it works
 
 1. **Load** an offline snapshot (`iam-pe.snapshot/v1`) — users, groups, roles,
@@ -142,6 +163,15 @@ the two-hop path `user:kate -> role:ops-role -> admin-equivalent`).
      post-modification state is evaluated by replacing `M` with `Allow * on *`
      and probing `*` on `*` through the same evaluator (boundary and explicit
      denies respected). Edges point to the virtual target `admin-equivalent`.
+   - `PE-ATTACH-POLICY`: `iam:AttachUserPolicy` on the caller's own user ARN,
+     `iam:AttachGroupPolicy` on a group the caller belongs to, or
+     `iam:AttachRolePolicy` on the caller's own role ARN / another role the
+     caller may assume (identity allow + trust allow). Each candidate checks
+     the attach call, then adds a synthetic `AdministratorAccess` document
+     (`Allow * on *`) to a copy of the affected principal and probes `*` on `*`
+     through the same evaluator (boundaries and explicit denies respected).
+     Roles that are already admin-equivalent are skipped (their assumption is
+     `PE-ASSUME-ROLE`'s finding). Edges point to `admin-equivalent`.
 4. **Graph search** (BFS) finds single- and multi-hop paths from non-privileged
    principals to privileged targets (or to `admin-equivalent`); cycles are
    excluded.
@@ -240,6 +270,16 @@ the rules it tests (see git history), and labels are frozen
 | [025](corpus/025-create-policy-version-boundary/README.md) | Permission boundary blocks the resulting admin-equivalence | no escalation |
 | [026](corpus/026-create-policy-version-conditional/README.md) | CreatePolicyVersion behind an unresolved condition | unconfirmed chain |
 | [027](corpus/027-create-policy-version-role-chain/README.md) | Role self-escalation through CreatePolicyVersion, inherited by a caller | escalation (2 findings, 2 hops) |
+| [028](corpus/028-attach-user-policy-self/README.md) | AttachUserPolicy on the caller's own user | escalation (`user:alice` → `admin-equivalent`) |
+| [029](corpus/029-attach-group-policy-self/README.md) | AttachGroupPolicy on a group the caller belongs to | escalation (`user:bob` → `admin-equivalent`) |
+| [030](corpus/030-attach-role-policy-assume/README.md) | AttachRolePolicy on a role the caller can assume | escalation (`user:grace` → `admin-equivalent`) |
+| [031](corpus/031-attach-role-policy-self/README.md) | AttachRolePolicy on the role's own ARN | escalation (`role:ops-role` → `admin-equivalent`) |
+| [032](corpus/032-attach-user-policy-other-user/README.md) | AttachUserPolicy on another user only | no escalation |
+| [033](corpus/033-attach-policy-deny/README.md) | AttachUserPolicy allow overridden by an explicit Deny | no escalation |
+| [034](corpus/034-attach-policy-boundary/README.md) | Permission boundary blocks the result of attaching AdministratorAccess | no escalation |
+| [035](corpus/035-attach-policy-conditional/README.md) | AttachUserPolicy behind an unresolved condition | unconfirmed chain |
+| [036](corpus/036-attach-role-policy-trust-mismatch/README.md) | AttachRolePolicy on a role the caller may not assume | no escalation |
+| [037](corpus/037-attach-role-policy-already-privileged/README.md) | AttachRolePolicy on an already-privileged role | escalation (`user:kate` → `role:lambda-admin`, `PE-ASSUME-ROLE` only) |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
@@ -292,6 +332,16 @@ exist. Planned comparisons and methodology are in
   reported as an escalation for the caller. When several policies are
   exploitable for the same source, one witness edge/finding is reported (first
   exploitable policy in sorted order).
+- `PE-ATTACH-POLICY`: models `iam:AttachUserPolicy`, `iam:AttachGroupPolicy`
+  and `iam:AttachRolePolicy` with the AWS managed policy
+  `arn:aws:iam::aws:policy/AdministratorAccess` as the attached policy (other
+  admin-granting managed policies are covered by the same capability). Attaching
+  to another user or to a group the caller is not a member of is not reported as
+  the caller's escalation. Roles that are already admin-equivalent are skipped
+  to avoid a duplicate of `PE-ASSUME-ROLE`. Inline-policy writes
+  (`iam:PutUserPolicy`, `PutGroupPolicy`, `PutRolePolicy`) and permission-boundary
+  attachment are not modeled yet. Snapshots now retain user group membership
+  (`groups` list) even for groups with no policies.
 - Lambda function resource scoping uses the wildcard function ARN
   (`...:function:*`), so policies scoped to a specific function name or prefix
   are not matched. See [docs/design.md](docs/design.md#known-limitations-of-this-rule).
@@ -309,8 +359,8 @@ src/iam_pe/            package (runtime: standard library only)
   trust.py             trust / external-exposure classification and report
   targets.py           admin-equivalent definition
   graph.py             edge types and BFS path search
-  rules/               escalation rules (one module per rule:
-                       passrole_lambda.py, assume_role.py, create_policy_version.py)
+  rules/               escalation rules (one module per rule: passrole_lambda.py,
+                       assume_role.py, create_policy_version.py, attach_policy.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface
