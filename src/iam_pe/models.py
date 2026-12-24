@@ -80,6 +80,25 @@ class LambdaFunction:
 
 
 @dataclass
+class ManagedPolicy:
+    """A customer managed policy and its version history.
+
+    ``versions`` maps version IDs to parsed documents. ``document`` is the
+    current default version's document, used wherever a single policy document
+    is needed (principal and group attachments, evaluation). A single-document
+    snapshot entry is shorthand for one ``v1`` version.
+    """
+
+    name: str
+    default_version: str
+    versions: dict[str, PolicyDocument]
+
+    @property
+    def document(self) -> PolicyDocument:
+        return self.versions[self.default_version]
+
+
+@dataclass
 class Account:
     schema: str
     name: str
@@ -88,3 +107,4 @@ class Account:
     principals: dict[str, Principal] = field(default_factory=dict)
     groups: dict[str, Group] = field(default_factory=dict)
     functions: dict[str, LambdaFunction] = field(default_factory=dict)
+    managed_policies: dict[str, ManagedPolicy] = field(default_factory=dict)

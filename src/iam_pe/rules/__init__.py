@@ -13,6 +13,7 @@ from .create_access_key import CreateAccessKeyRule
 from .create_policy_version import CreatePolicyVersionRule
 from .passrole_lambda import PassRoleLambdaRule
 from .put_policy import PutPolicyRule
+from .set_default_policy_version import SetDefaultPolicyVersionRule
 from .update_function_code import UpdateFunctionCodeRule
 from .update_trust_policy import UpdateTrustPolicyRule
 
@@ -20,6 +21,7 @@ RULES: tuple[Rule, ...] = (
     PassRoleLambdaRule(),
     AssumeRoleRule(),
     CreatePolicyVersionRule(),
+    SetDefaultPolicyVersionRule(),
     AttachPolicyRule(),
     PutPolicyRule(),
     AddUserToGroupRule(),

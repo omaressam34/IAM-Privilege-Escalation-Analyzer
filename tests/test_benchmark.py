@@ -132,6 +132,43 @@ def test_convert_boundary_becomes_synthetic_managed_policy():
     assert boundary_policies[0]["PermissionsBoundaryUsageCount"] == 1
 
 
+def test_convert_versioned_managed_policy_emits_all_versions_and_default():
+    v1 = _policy("s3:GetObject")
+    v2 = _policy("*")
+    snapshot = _snapshot(
+        managed_policies={
+            "dev-policy": {
+                "default_version": "v2",
+                "versions": {"v1": v1, "v2": v2},
+            }
+        }
+    )
+
+    auth = convert_snapshot(snapshot)
+
+    policy = auth["Policies"][0]
+    assert policy["PolicyName"] == "dev-policy"
+    assert policy["DefaultVersionId"] == "v2"
+    assert [(version["VersionId"], version["IsDefaultVersion"]) for version in policy["PolicyVersionList"]] == [
+        ("v1", False),
+        ("v2", True),
+    ]
+    assert policy["PolicyVersionList"][0]["Document"] == v1
+    assert policy["PolicyVersionList"][1]["Document"] == v2
+
+
+def test_convert_rejects_malformed_versioned_managed_policy():
+    snapshot = _snapshot(
+        managed_policies={"dev-policy": {"default_version": "v9", "versions": {"v1": _policy()}}}
+    )
+    try:
+        convert_snapshot(snapshot)
+    except ValueError as exc:
+        assert "default_version" in str(exc)
+    else:  # pragma: no cover - defensive assertion
+        raise AssertionError("expected ValueError for malformed version wrapper")
+
+
 def test_convert_handles_missing_optional_sections():
     snapshot = {
         "schema": "iam-pe.snapshot/v1",

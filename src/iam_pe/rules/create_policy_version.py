@@ -21,9 +21,10 @@ principal gains admin-equivalent permissions. The graph search turns these
 edges into findings and can prepend chains (e.g. a principal that can assume
 the source role).
 
-``iam:SetDefaultPolicyVersion`` alone is intentionally not treated as an
-escalation: it can only activate an existing version, and the snapshot contains
-only the current default document (see docs/design.md).
+``iam:SetDefaultPolicyVersion`` is handled separately by
+``PE-SET-DEFAULT-POLICY-VERSION`` (``rules/set_default_policy_version.py``):
+it can only activate an existing non-default version when the snapshot carries
+managed-policy version history (see docs/design.md).
 """
 
 from __future__ import annotations

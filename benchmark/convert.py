@@ -43,10 +43,26 @@ def _boundary_name(kind: str, name: str) -> str:
     return f"iam-pe-boundary-{kind}-{name}"
 
 
+def _policy_history(name: str, definition: Any) -> tuple[str, dict[str, Any]]:
+    """Return ``(default_version, {version_id: document})`` for a policy entry."""
+    if isinstance(definition, dict) and ("versions" in definition or "default_version" in definition):
+        versions = definition.get("versions")
+        default_version = definition.get("default_version")
+        if not isinstance(versions, dict) or not versions:
+            raise ValueError(f"managed policy {name!r}: 'versions' must be a non-empty object")
+        if not isinstance(default_version, str) or default_version not in versions:
+            raise ValueError(
+                f"managed policy {name!r}: 'default_version' must name a version in 'versions'"
+            )
+        return default_version, versions
+    return "v1", {"v1": definition}
+
+
 def _managed_policy_entry(
     account_id: str,
     name: str,
-    document: dict[str, Any],
+    versions: dict[str, Any],
+    default_version: str,
     *,
     attachment_count: int = 0,
     boundary_usage: int = 0,
@@ -57,7 +73,7 @@ def _managed_policy_entry(
         "PolicyId": _synthetic_id("policy", arn),
         "Arn": arn,
         "Path": "/",
-        "DefaultVersionId": "v1",
+        "DefaultVersionId": default_version,
         "AttachmentCount": attachment_count,
         "PermissionsBoundaryUsageCount": boundary_usage,
         "IsAttachable": True,
@@ -65,11 +81,12 @@ def _managed_policy_entry(
         "UpdateDate": CREATED,
         "PolicyVersionList": [
             {
-                "Document": document,
-                "VersionId": "v1",
-                "IsDefaultVersion": True,
+                "Document": versions[version_id],
+                "VersionId": version_id,
+                "IsDefaultVersion": version_id == default_version,
                 "CreateDate": CREATED,
             }
+            for version_id in sorted(versions)
         ],
     }
 
@@ -134,7 +151,8 @@ def convert_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
                 _managed_policy_entry(
                     account_id,
                     _boundary_name("user", user_name),
-                    definition["boundary"],
+                    {"v1": definition["boundary"]},
+                    "v1",
                     boundary_usage=1,
                 )
             )
@@ -185,18 +203,21 @@ def convert_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
                 _managed_policy_entry(
                     account_id,
                     _boundary_name("role", role_name),
-                    definition["boundary"],
+                    {"v1": definition["boundary"]},
+                    "v1",
                     boundary_usage=1,
                 )
             )
         role_details.append(entry)
 
     for name in sorted(managed):
+        default_version, versions = _policy_history(name, managed[name])
         policies.append(
             _managed_policy_entry(
                 account_id,
                 name,
-                managed[name],
+                versions,
+                default_version,
                 attachment_count=attachment_counts.get(name, 0),
             )
         )

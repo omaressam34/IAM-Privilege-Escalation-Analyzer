@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from .models import Account, Group, LambdaFunction, PolicyDocument, Principal, Statement
+from .models import Account, Group, LambdaFunction, ManagedPolicy, PolicyDocument, Principal, Statement
 
 SNAPSHOT_SCHEMA = "iam-pe.snapshot/v1"
 
@@ -171,6 +172,32 @@ def _fill_policies(
                 principal.group_policies[f"group:{group_name}:{policy_name}"] = policy
 
 
+def _parse_managed_policy(name: str, raw: Any, where: str) -> ManagedPolicy:
+    """Parse a single-document managed policy or a versioned wrapper."""
+    if isinstance(raw, dict) and ("versions" in raw or "default_version" in raw):
+        if "Statement" in raw:
+            raise SnapshotError(f"{where}: a versioned managed policy cannot also have 'Statement'")
+        versions_raw = raw.get("versions")
+        if not isinstance(versions_raw, dict) or not versions_raw:
+            raise SnapshotError(f"{where}: 'versions' must be a non-empty object")
+        default_version = raw.get("default_version")
+        if not isinstance(default_version, str) or not default_version:
+            raise SnapshotError(f"{where}: 'default_version' must be a non-empty string")
+        if default_version not in versions_raw:
+            raise SnapshotError(f"{where}: default_version {default_version!r} is not in 'versions'")
+        versions: dict[str, PolicyDocument] = {}
+        for version_id, doc in versions_raw.items():
+            if not isinstance(version_id, str) or not version_id:
+                raise SnapshotError(f"{where}: version IDs must be non-empty strings")
+            parsed = parse_policy(doc, f"managed:{name}:{version_id}")
+            # Every version is referenced by the policy's canonical name in
+            # evaluation evidence; the version ID is carried by the map key.
+            versions[version_id] = replace(parsed, name=f"managed:{name}")
+        return ManagedPolicy(name=name, default_version=default_version, versions=versions)
+    document = parse_policy(raw, f"managed:{name}")
+    return ManagedPolicy(name=name, default_version="v1", versions={"v1": document})
+
+
 def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
     if not isinstance(data, dict):
         raise SnapshotError(f"{source}: snapshot must be a JSON object")
@@ -185,7 +212,11 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
     managed_raw = data.get("managed_policies") or {}
     if not isinstance(managed_raw, dict):
         raise SnapshotError(f"{source}: 'managed_policies' must be an object")
-    managed = {name: parse_policy(doc, f"managed:{name}") for name, doc in managed_raw.items()}
+    managed_models = {
+        name: _parse_managed_policy(name, raw, f"{source}: managed policy {name!r}")
+        for name, raw in managed_raw.items()
+    }
+    managed = {name: policy.document for name, policy in managed_models.items()}
 
     groups_raw = data.get("groups") or {}
     if not isinstance(groups_raw, dict):
@@ -259,4 +290,5 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
         principals=principals,
         groups=groups,
         functions=functions,
+        managed_policies=managed_models,
     )

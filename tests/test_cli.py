@@ -69,6 +69,7 @@ def test_list_rules(capsys):
     assert "PE-PASSROLE-LAMBDA" in out
     assert "PE-ASSUME-ROLE" in out
     assert "PE-CREATE-POLICY-VERSION" in out
+    assert "PE-SET-DEFAULT-POLICY-VERSION" in out
     assert "PE-ATTACH-POLICY" in out
     assert "PE-PUT-POLICY" in out
     assert "PE-ADD-USER-TO-GROUP" in out
@@ -301,3 +302,24 @@ def test_create_access_key_conditional_output_is_unconfirmed(capsys):
     assert "Findings: 0 confirmed, 1 unconfirmed" in out
     assert "UNCONFIRMED  PE-CREATE-ACCESS-KEY" in out
     assert "user:erin -> user:admin-user" in out
+
+
+SET_DEFAULT_SELF = str(CORPUS_DIR / "105-set-default-version-self" / "scenario.json")
+SET_DEFAULT_CONDITIONAL = str(CORPUS_DIR / "112-set-default-version-conditional" / "scenario.json")
+
+
+def test_set_default_version_text_output(capsys):
+    assert main(["analyze", SET_DEFAULT_SELF, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-SET-DEFAULT-POLICY-VERSION" in out
+    assert "user:alice -> admin-equivalent" in out
+    assert "iam:SetDefaultPolicyVersion on arn:aws:iam::111122223333:policy/dev-policy" in out
+
+
+def test_set_default_version_conditional_output_is_unconfirmed(capsys):
+    assert main(["analyze", SET_DEFAULT_CONDITIONAL, "--fail-on-finding"]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 0 confirmed, 1 unconfirmed" in out
+    assert "UNCONFIRMED  PE-SET-DEFAULT-POLICY-VERSION" in out
+    assert "user:judy -> admin-equivalent" in out

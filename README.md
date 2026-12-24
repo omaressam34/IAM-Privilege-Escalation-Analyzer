@@ -4,7 +4,7 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: ten rules + trust-exposure analysis implemented.**
+> **Status: eleven rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-PASSROLE-EC2` (`iam:PassRole` + EC2 → privileged role),
 > `PE-UPDATE-FUNCTION-CODE` (replace a Lambda function's code and invoke it to
@@ -12,7 +12,9 @@ admin-equivalent permissions, with the evidence for every step.
 > `PE-CREATE-ACCESS-KEY` (create programmatic credentials for a privileged user),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
-> version to gain admin-equivalent permissions), `PE-ATTACH-POLICY` (attach
+> version to gain admin-equivalent permissions), `PE-SET-DEFAULT-POLICY-VERSION`
+> (switch a managed policy to an existing non-default admin version),
+> `PE-ATTACH-POLICY` (attach
 > `AdministratorAccess` to yourself, your group, or a role you can assume),
 > `PE-PUT-POLICY` (write an inline admin policy on yourself, your group, or a
 > role you can assume), `PE-ADD-USER-TO-GROUP` (add yourself to a group whose
@@ -152,9 +154,10 @@ Findings: 1 confirmed, 0 unconfirmed
 ## How it works
 
 1. **Load** an offline snapshot (`iam-pe.snapshot/v1`) — users, groups, roles,
-   trust policies, managed/inline policies, optional permission boundaries, and
-   optional Lambda functions (`functions`: function name → `{ "role": "<role
-   name>" }`).
+   trust policies, managed/inline policies (managed policy entries may carry
+   version history via `default_version`/`versions`), optional permission
+   boundaries, and optional Lambda functions (`functions`: function name →
+   `{ "role": "<role name>" }`).
 2. **Evaluate** each required action with a three-valued evaluator:
    `ALLOW` / `DENY` / `UNKNOWN`. Explicit deny wins; permission boundaries
    filter; conditions that are not implemented (or lack a known context value)
@@ -187,6 +190,15 @@ Findings: 1 confirmed, 0 unconfirmed
      post-modification state is evaluated by replacing `M` with `Allow * on *`
      and probing `*` on `*` through the same evaluator (boundary and explicit
      denies respected). Edges point to the virtual target `admin-equivalent`.
+   - `PE-SET-DEFAULT-POLICY-VERSION`: for a principal `P`, a customer managed
+     policy `M` with non-default versions, and an existing non-default version
+     `V` — `P` may `iam:SetDefaultPolicyVersion` on `M`, and either `M` is
+     attached to `P` directly or via a group, or `M` is attached to a role `R`
+     that `P` may assume. The post-switch state replaces every attachment of
+     `M` with version `V` and probes `*` on `*` through the same evaluator
+     (boundary and explicit denies respected). Unlike `PE-CREATE-POLICY-VERSION`,
+     the admin document must already exist in the snapshot's version history.
+     Edges point to `admin-equivalent`.
    - `PE-ATTACH-POLICY`: `iam:AttachUserPolicy` on the caller's own user ARN,
      `iam:AttachGroupPolicy` on a group the caller belongs to, or
      `iam:AttachRolePolicy` on the caller's own role ARN / another role the
@@ -469,15 +481,27 @@ run; no claim is made about its findings on the corpus.
 - The top-level `rule` field of a finding is the first edge's rule; per-edge
   rules are in `edges`. The `target` is a principal ID or, for self-escalation
   findings, the virtual node `admin-equivalent`.
-- `PE-CREATE-POLICY-VERSION`: `iam:SetDefaultPolicyVersion` alone is not
-  flagged — it can only re-activate an existing policy version, and the
-  snapshot holds only the current default document (no version history). The
-  rule assumes a free policy-version slot exists (AWS allows five versions per
-  managed policy; `iam:DeletePolicyVersion` is not modeled). Modifying a policy
+- `PE-CREATE-POLICY-VERSION`: the rule assumes a free policy-version slot
+  exists (AWS allows five versions per managed policy; `iam:DeletePolicyVersion`
+  is not modeled). Modifying a policy attached to a different user without a
+  way to assume that user is not reported as an escalation for the caller. When
+  several policies are exploitable for the same source, one witness
+  edge/finding is reported (first exploitable policy in sorted order).
+  `iam:SetDefaultPolicyVersion` is handled by `PE-SET-DEFAULT-POLICY-VERSION`
+  when the snapshot includes policy version history (the single-document
+  managed-policy shorthand carries only one `v1` version, so older versions are
+  invisible unless represented with the version wrapper).
+- `PE-SET-DEFAULT-POLICY-VERSION`: only existing non-default versions present
+  in the snapshot's version history are considered; it does not model creating
+  versions (that is `PE-CREATE-POLICY-VERSION`) or the AWS five-version quota
+  and `iam:DeletePolicyVersion`. A policy entry written as a single document is
+  shorthand for one `v1` version; a version wrapper
+  `{ "default_version": "...", "versions": { ... } }` is required to expose
+  additional versions. Like `PE-CREATE-POLICY-VERSION`, modifying a policy
   attached to a different user without a way to assume that user is not
-  reported as an escalation for the caller. When several policies are
-  exploitable for the same source, one witness edge/finding is reported (first
-  exploitable policy in sorted order).
+  reported as the caller's escalation, and when several (policy, version)
+  candidates are exploitable for the same source, one witness edge/finding is
+  reported (first in sorted order).
 - `PE-ATTACH-POLICY`: models `iam:AttachUserPolicy`, `iam:AttachGroupPolicy`
   and `iam:AttachRolePolicy` with the AWS managed policy
   `arn:aws:iam::aws:policy/AdministratorAccess` as the attached policy (other

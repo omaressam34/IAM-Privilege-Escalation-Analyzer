@@ -6,21 +6,23 @@
   "users": {
     "heidi": {
       "inline_policies": {
-        "Version": "2012-10-17",
-        "Statement": [
-          {
-            "Sid": "SwitchOpsVersion",
-            "Effect": "Allow",
-            "Action": "iam:SetDefaultPolicyVersion",
-            "Resource": "arn:aws:iam::111122223333:policy/ops-policy"
-          },
-          {
-            "Sid": "AssumeOpsRole",
-            "Effect": "Allow",
-            "Action": "sts:AssumeRole",
-            "Resource": "arn:aws:iam::111122223333:role/ops-role"
-          }
-        ]
+        "switcher": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "SwitchOpsVersion",
+              "Effect": "Allow",
+              "Action": "iam:SetDefaultPolicyVersion",
+              "Resource": "arn:aws:iam::111122223333:policy/ops-policy"
+            },
+            {
+              "Sid": "AssumeOpsRole",
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Resource": "arn:aws:iam::111122223333:role/ops-role"
+            }
+          ]
+        }
       },
       "managed_policies": [],
       "groups": [],

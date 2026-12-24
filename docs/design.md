@@ -13,10 +13,11 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- ten escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
+- eleven escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
   `PE-UPDATE-FUNCTION-CODE`, `PE-CREATE-ACCESS-KEY`, `PE-ASSUME-ROLE`,
-  `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY`, `PE-PUT-POLICY`,
-  `PE-ADD-USER-TO-GROUP` and `PE-UPDATE-TRUST-POLICY` — run end-to-end:
+  `PE-CREATE-POLICY-VERSION`, `PE-SET-DEFAULT-POLICY-VERSION`,
+  `PE-ATTACH-POLICY`, `PE-PUT-POLICY`, `PE-ADD-USER-TO-GROUP` and
+  `PE-UPDATE-TRUST-POLICY` — run end-to-end:
   snapshot JSON → evaluator → rules → graph → multi-hop path search → report
   (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
@@ -86,6 +87,31 @@ function ARN `arn:aws:lambda:<region>:<account>:function:<name>` and stores
 `Account.functions[<name>]` as `LambdaFunction(name, arn, role_id)` (used by
 `PE-UPDATE-FUNCTION-CODE`, scenarios 077–088). Snapshots without `functions`
 load with an empty mapping.
+
+A `managed_policies` entry is normally a single policy document (shorthand for
+default version `v1`). Since scenarios 105–114 it may instead be a version
+wrapper:
+
+```json
+{
+  "managed_policies": {
+    "dev-policy": {
+      "default_version": "v1",
+      "versions": {
+        "v1": { "Version": "2012-10-17", "Statement": [] },
+        "v2": { "Version": "2012-10-17", "Statement": [] }
+      }
+    }
+  }
+}
+```
+
+The loader parses every version, keeps the default version's document as the
+principal/group attachment used by the evaluator, and stores all versions in
+`Account.managed_policies[<name>]` as `ManagedPolicy(name, default_version,
+versions)` (used by `PE-SET-DEFAULT-POLICY-VERSION`). A version wrapper with a
+`Statement` key, an empty/non-object `versions`, a non-string
+`default_version`, or a `default_version` absent from `versions` is rejected.
 
 ## Evaluation semantics
 
@@ -426,10 +452,11 @@ emitted and any principal that can assume `R` inherits the chain
 
 ### Known limitations of this rule
 
-- `iam:SetDefaultPolicyVersion` alone is not treated as an escalation: it can
-  only re-activate an already existing version, and snapshots contain only the
-  current default document (no version history). A policy with an older, more
-  permissive version is invisible to the analyzer.
+- `iam:SetDefaultPolicyVersion` is handled separately by
+  `PE-SET-DEFAULT-POLICY-VERSION` when the snapshot includes managed-policy
+  version history. A single-document policy entry has only one `v1` version, so
+  older permissive versions are invisible unless represented with the version
+  wrapper.
 - The rule assumes a free policy-version slot exists (AWS allows five versions
   per managed policy; `iam:DeletePolicyVersion` is not modeled).
 - Modifying a policy attached only to a different user (or another principal
@@ -442,6 +469,69 @@ emitted and any principal that can assume `R` inherits the chain
   paths in managed policy ARNs are not represented in the snapshot schema.
 - When several policies are exploitable for the same source, only one witness
   edge/finding is reported.
+
+## Rule: `PE-SET-DEFAULT-POLICY-VERSION`
+
+"Switch a managed policy's default version to activate an existing admin version."
+
+`iam:SetDefaultPolicyVersion` switches which existing version of a customer
+managed policy is the operative document for every principal the policy is
+attached to. It does not create or edit a document, so it is an escalation only
+when the snapshot's version history already contains a non-default version that
+makes an affected principal admin-equivalent. The API call is authorized by
+`iam:SetDefaultPolicyVersion` on the policy ARN.
+
+For every principal `P` (user or role), every customer managed policy `M` with
+non-default versions (sorted by name), and every non-default version `V`
+(sorted by version ID):
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | `P` may switch `M`'s default version | `evaluate(P, "iam:SetDefaultPolicyVersion", "arn:aws:iam::<account>:policy/<name>")` |
+| 2a | `M` is attached to `P` directly (`P.managed_policies`) or through a group `P` belongs to (managed document in `P.group_policies`), **or** | attachment lookup on the loaded model |
+| 2b | `M` is attached to a role `R` (`R != P`) that `P` may assume | `evaluate(P, "sts:AssumeRole", R.arn)` and `principal_can_assume(account, R, P)` |
+| 3 | After defaulting to `V`, the affected principal becomes admin-equivalent | `evaluate(account, <principal with every attachment of M replaced by V>, "*", "*")` |
+
+- A definite `DENY` in any step disqualifies the candidate. If the post-switch
+  probe is `DENY` (for example the only non-default version is not admin, or a
+  permission boundary blocks the result), there is no edge and no unconfirmed
+  entry.
+- `V`'s parsed document is used directly in the post-switch probe
+  (`dataclasses.replace` on a copy of the principal's managed/group policies):
+  no synthetic admin document is created. Evidence names the policy as
+  `managed:<name>` and carries the statements of version `V`.
+- 2a produces a two-step edge: (1) `iam:SetDefaultPolicyVersion` on `M`'s ARN,
+  (2) `*` on `*` — the post-switch admin probe. 2b produces a four-step edge:
+  (1) `iam:SetDefaultPolicyVersion` on `M`'s ARN, (2) `*` on `*` for `R`
+  after the switch, (3) identity allow for `sts:AssumeRole` on `R`,
+  (4) trust allow for `P` on `R`.
+- All steps `ALLOW` — confirmed edge `P -> admin-equivalent`; no `DENY` but at
+  least one `UNKNOWN` — unconfirmed edge.
+- One witness per source principal per rule: candidates are generated in sorted
+  policy/version order (self-escalation before assumable roles, roles by ID).
+  The first confirmed candidate is emitted; otherwise the first unconfirmed
+  candidate.
+
+Chains compose through `PE-ASSUME-ROLE`: if a role `R` has an attached policy
+with an exploitable non-default version and `R` itself may call
+`SetDefaultPolicyVersion`, `R -> admin-equivalent` is emitted and any principal
+that can assume `R` inherits the chain (`Q -> R -> admin-equivalent`, scenario
+113).
+
+### Known limitations of this rule
+
+- Only existing non-default versions represented in the snapshot are considered;
+  creating a new admin version is `PE-CREATE-POLICY-VERSION`, not this rule.
+- The single-document managed-policy form is shorthand for one `v1` version, so
+  a policy with no version wrapper has no non-default versions to activate.
+- The AWS limit of five versions per managed policy and
+  `iam:DeletePolicyVersion` are not modeled.
+- Modifying (switching) a policy attached only to a different user without a
+  way to assume that user is not reported as the caller's escalation.
+- Policy ARNs use the path-less form `arn:aws:iam::<account-id>:policy/<name>`;
+  paths in managed policy ARNs are not represented.
+- When several (policy, version) pairs are exploitable for the same source, only
+  one witness edge/finding is reported.
 
 ## Rule: `PE-ATTACH-POLICY`
 
@@ -910,10 +1000,11 @@ trust/external-access table only and was not run.
    `lambda:UpdateFunctionCode` (`PE-UPDATE-FUNCTION-CODE`, scenarios 077–088,
    pre-implementation commit `f699192`),
    `iam:CreateAccessKey` (`PE-CREATE-ACCESS-KEY`, scenarios 089–098,
-   pre-implementation commit `8ca8797`)~~ Done. Remaining:
-   `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
-   schema), `iam:CreateLoginProfile` / `iam:UpdateLoginProfile` (needs login
-   profile modeling).
+   pre-implementation commit `8ca8797`),
+   `iam:SetDefaultPolicyVersion` (`PE-SET-DEFAULT-POLICY-VERSION`, scenarios
+   105–114, pre-implementation commit `12fcb94`, with version-history schema)~~
+   Done. Remaining: `iam:CreateLoginProfile` / `iam:UpdateLoginProfile` (needs
+   login profile modeling).
 6. Conditions on demand: implement operators as scenarios require them.
 7. ~~Benchmark harness + results (Cloudsplaining and PMapper offline, IAM
    Access Analyzer table only).~~ Done.

@@ -6,15 +6,17 @@
   "users": {
     "ivan": {
       "inline_policies": {
-        "Version": "2012-10-17",
-        "Statement": [
-          {
-            "Sid": "SwitchDefaultVersion",
-            "Effect": "Allow",
-            "Action": "iam:SetDefaultPolicyVersion",
-            "Resource": "arn:aws:iam::111122223333:policy/dev-policy"
-          }
-        ]
+        "switcher": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "SwitchDefaultVersion",
+              "Effect": "Allow",
+              "Action": "iam:SetDefaultPolicyVersion",
+              "Resource": "arn:aws:iam::111122223333:policy/dev-policy"
+            }
+          ]
+        }
       },
       "managed_policies": [
         "dev-policy"
