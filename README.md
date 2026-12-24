@@ -4,11 +4,12 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: nine rules + trust-exposure analysis implemented.**
+> **Status: ten rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-PASSROLE-EC2` (`iam:PassRole` + EC2 → privileged role),
 > `PE-UPDATE-FUNCTION-CODE` (replace a Lambda function's code and invoke it to
 > run as its privileged execution role),
+> `PE-CREATE-ACCESS-KEY` (create programmatic credentials for a privileged user),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
 > version to gain admin-equivalent permissions), `PE-ATTACH-POLICY` (attach
@@ -169,6 +170,10 @@ Findings: 1 confirmed, 0 unconfirmed
      listed in the snapshot with admin-equivalent execution role `R` —
      `P` may `lambda:UpdateFunctionCode` and `lambda:InvokeFunction` on `F`'s
      ARN, and `R` trusts `lambda.amazonaws.com`. Edges point to `R`.
+   - `PE-CREATE-ACCESS-KEY`: for a principal `P` (user or role) and an
+     admin-equivalent IAM user `U` with `P != U` — `P` may
+     `iam:CreateAccessKey` on `U`'s ARN, so `P` can obtain programmatic
+     credentials for `U`. Edges point to `U`.
    - `PE-ASSUME-ROLE`: for a principal `P` and a role `R` — `P`'s identity
      policy allows `sts:AssumeRole` on `R`, and `R`'s trust policy allows `P`
      to assume it. Edges are emitted for every role `R` (not only privileged
@@ -372,6 +377,16 @@ the rules it tests (see git history), and labels are frozen
 | [086](corpus/086-update-function-code-boundary/README.md) | Permission boundary blocks lambda:InvokeFunction | no escalation |
 | [087](corpus/087-update-function-code-other-function/README.md) | Update permissions scoped to a different, non-admin function | no escalation |
 | [088](corpus/088-update-function-code-conditional-trust/README.md) | Function role's Lambda trust policy has an unresolved condition | unconfirmed chain |
+| [089](corpus/089-create-access-key-admin/README.md) | CreateAccessKey for an admin-equivalent user | escalation (`user:alice` → `user:admin-user`) |
+| [090](corpus/090-create-access-key-wildcard/README.md) | CreateAccessKey on a wildcard user ARN | escalation (`user:bob` → `user:admin-user`) |
+| [091](corpus/091-create-access-key-self/README.md) | CreateAccessKey scoped to the caller's own user | no escalation |
+| [092](corpus/092-create-access-key-deny/README.md) | CreateAccessKey allow overridden by an explicit Deny | no escalation |
+| [093](corpus/093-create-access-key-conditional/README.md) | CreateAccessKey behind an unresolved condition | unconfirmed chain |
+| [094](corpus/094-create-access-key-not-admin/README.md) | CreateAccessKey for a non-privileged user | no escalation |
+| [095](corpus/095-create-access-key-role-caller/README.md) | A role creates an access key for an admin user | escalation (`role:ops-role` → `user:admin-user`) |
+| [096](corpus/096-create-access-key-boundary/README.md) | Permission boundary blocks CreateAccessKey | no escalation |
+| [097](corpus/097-create-access-key-multi-hop/README.md) | Assume a role that creates an access key for an admin user | escalation (2 findings, 2 hops) |
+| [098](corpus/098-create-access-key-multiple-admins/README.md) | Wildcard CreateAccessKey exposes multiple admin users | escalation (one finding per admin user) |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for
@@ -490,6 +505,14 @@ exist. Planned comparisons and methodology are in
   execution role must trust `lambda.amazonaws.com`; self (`P == R`) is skipped.
   When several functions share the same privileged execution role, one witness
   edge/finding per (caller, role) is reported in sorted function-name order.
+- `PE-CREATE-ACCESS-KEY`: only IAM users can be targets of `iam:CreateAccessKey`,
+  and only admin-equivalent target users are reported (taking over a
+  non-privileged user is not turned into a graph edge, so chains through it are
+  not found by this rule). Creating a key for the caller's own user is skipped.
+  The snapshot does not model how many access keys a user already has (AWS
+  allows two), so the rule assumes a free slot; it also does not model
+  `iam:CreateLoginProfile` / `iam:UpdateLoginProfile` (console credentials) or
+  `iam:CreateServiceSpecificCredential`.
 - No SCPs, session policies or resource-based policies beyond trust policies.
 - No AWS credentials, no API calls, no exploitation.
 
@@ -507,7 +530,7 @@ src/iam_pe/            package (runtime: standard library only)
   rules/               escalation rules (one module per rule: passrole_lambda.py,
                        assume_role.py, create_policy_version.py, attach_policy.py,
                        put_policy.py, add_user_to_group.py, update_trust_policy.py,
-                       passrole_ec2.py, update_function_code.py)
+                       passrole_ec2.py, update_function_code.py, create_access_key.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface

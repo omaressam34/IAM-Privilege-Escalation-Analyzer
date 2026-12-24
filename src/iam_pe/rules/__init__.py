@@ -9,6 +9,7 @@ from .assume_role import AssumeRoleRule
 from .attach_policy import AttachPolicyRule
 from .passrole_ec2 import PassRoleEc2Rule
 from .base import Rule
+from .create_access_key import CreateAccessKeyRule
 from .create_policy_version import CreatePolicyVersionRule
 from .passrole_lambda import PassRoleLambdaRule
 from .put_policy import PutPolicyRule
@@ -25,6 +26,7 @@ RULES: tuple[Rule, ...] = (
     UpdateTrustPolicyRule(),
     PassRoleEc2Rule(),
     UpdateFunctionCodeRule(),
+    CreateAccessKeyRule(),
 )
 
 

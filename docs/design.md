@@ -13,11 +13,12 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- nine escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
-  `PE-UPDATE-FUNCTION-CODE`, `PE-ASSUME-ROLE`, `PE-CREATE-POLICY-VERSION`,
-  `PE-ATTACH-POLICY`, `PE-PUT-POLICY`, `PE-ADD-USER-TO-GROUP` and
-  `PE-UPDATE-TRUST-POLICY` — run end-to-end: snapshot JSON → evaluator → rules
-  → graph → multi-hop path search → report (text / JSON / Mermaid);
+- ten escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
+  `PE-UPDATE-FUNCTION-CODE`, `PE-CREATE-ACCESS-KEY`, `PE-ASSUME-ROLE`,
+  `PE-CREATE-POLICY-VERSION`, `PE-ATTACH-POLICY`, `PE-PUT-POLICY`,
+  `PE-ADD-USER-TO-GROUP` and `PE-UPDATE-TRUST-POLICY` — run end-to-end:
+  snapshot JSON → evaluator → rules → graph → multi-hop path search → report
+  (text / JSON / Mermaid);
 - a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
   `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
   logic;
@@ -311,6 +312,40 @@ whose code less-privileged principals can change.
 - Self (`P == R`) is skipped, and when several functions share the same
   privileged role only one witness edge/finding per `(caller, role)` is
   reported.
+
+## Rule: `PE-CREATE-ACCESS-KEY`
+
+"Create an access key for an admin-equivalent user."
+
+For every principal `P` (user or role) and every IAM user `U` with `U != P`
+that is admin-equivalent (sorted by principal ID):
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | `P` may create an access key for `U` | `evaluate(P, "iam:CreateAccessKey", U.arn)` |
+| 2 | The created key acts as an admin-equivalent user | `evaluate(U, "*", "*")` on `U`'s identity policies |
+
+- `ALLOW` on both steps → confirmed edge `P -> user:U` (scenario 089 exact ARN,
+  scenario 090 wildcard user ARN, scenario 095 role caller, scenario 097
+  multi-hop through `PE-ASSUME-ROLE`, scenario 098 one finding per admin user).
+- Step 1 `DENY` → candidate dropped (scenarios 092, 096).
+- No `DENY` with step 1 `UNKNOWN` → unconfirmed edge (scenario 093).
+- Self (`P == U`) and non-admin target users are skipped (scenarios 091, 094).
+- Because `iam:CreateAccessKey` is evaluated per concrete target user ARN, a
+  wildcard action/resource expands to one edge per admin-equivalent user.
+  Already-privileged callers may produce rule edges (like the other rules), but
+  the graph only reports paths whose source is not already privileged.
+
+### Known limitations of this rule
+
+- Only admin-equivalent target users are reported; taking over a
+  non-privileged user is not turned into a graph edge.
+- The snapshot does not model how many access keys a user already holds (AWS
+  allows two); the rule assumes a free slot, like the five-version assumption
+  for `PE-CREATE-POLICY-VERSION`.
+- Console-credential actions (`iam:CreateLoginProfile`,
+  `iam:UpdateLoginProfile`) and `iam:CreateServiceSpecificCredential` are not
+  modeled.
 
 ## Rule: `PE-ASSUME-ROLE`
 
@@ -849,9 +884,12 @@ Rules:
    PassRole + EC2 (`PE-PASSROLE-EC2`, scenarios 066–076, pre-implementation
    commit `a588e38`, ARN typo fixed in `bb911d2`),
    `lambda:UpdateFunctionCode` (`PE-UPDATE-FUNCTION-CODE`, scenarios 077–088,
-   pre-implementation commit `f699192`)~~ Done. Remaining:
+   pre-implementation commit `f699192`),
+   `iam:CreateAccessKey` (`PE-CREATE-ACCESS-KEY`, scenarios 089–098,
+   pre-implementation commit `8ca8797`)~~ Done. Remaining:
    `iam:SetDefaultPolicyVersion` (needs policy version history in the snapshot
-   schema), `iam:CreateAccessKey` / `iam:UpdateLoginProfile`.
+   schema), `iam:CreateLoginProfile` / `iam:UpdateLoginProfile` (needs login
+   profile modeling).
 6. Conditions on demand: implement operators as scenarios require them.
 7. Benchmark harness + results.
 8. README with measured results only.

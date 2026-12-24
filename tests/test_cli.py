@@ -75,6 +75,7 @@ def test_list_rules(capsys):
     assert "PE-UPDATE-TRUST-POLICY" in out
     assert "PE-PASSROLE-EC2" in out
     assert "PE-UPDATE-FUNCTION-CODE" in out
+    assert "PE-CREATE-ACCESS-KEY" in out
 
 
 def test_missing_file_returns_error(capsys):
@@ -278,3 +279,25 @@ def test_update_function_code_conditional_output_is_unconfirmed(capsys):
     assert "Findings: 0 confirmed, 1 unconfirmed" in out
     assert "UNCONFIRMED  PE-UPDATE-FUNCTION-CODE" in out
     assert "user:ivan -> role:lambda-admin" in out
+
+
+CREATE_ACCESS_KEY_ADMIN = str(CORPUS_DIR / "089-create-access-key-admin" / "scenario.json")
+CREATE_ACCESS_KEY_CONDITIONAL = str(CORPUS_DIR / "093-create-access-key-conditional" / "scenario.json")
+
+
+def test_create_access_key_text_output(capsys):
+    assert main(["analyze", CREATE_ACCESS_KEY_ADMIN, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-CREATE-ACCESS-KEY" in out
+    assert "user:alice -> user:admin-user" in out
+    assert "iam:CreateAccessKey on arn:aws:iam::111122223333:user/admin-user" in out
+    assert "Use the created access key to act as user:admin-user, which is admin-equivalent" in out
+
+
+def test_create_access_key_conditional_output_is_unconfirmed(capsys):
+    assert main(["analyze", CREATE_ACCESS_KEY_CONDITIONAL, "--fail-on-finding"]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 0 confirmed, 1 unconfirmed" in out
+    assert "UNCONFIRMED  PE-CREATE-ACCESS-KEY" in out
+    assert "user:erin -> user:admin-user" in out
