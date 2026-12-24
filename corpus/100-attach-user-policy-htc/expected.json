@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:carol",
+      "target": "admin-equivalent",
+      "rule": "PE-ATTACH-POLICY",
+      "path": [
+        "user:carol",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/#iamattachuserpolicy",
+  "notes": "Transcribed from Hacking The Cloud (see 100-attach-user-policy-htc/README.md); scenario 100-attach-user-policy-htc in corpus/INDEX.md."
+}

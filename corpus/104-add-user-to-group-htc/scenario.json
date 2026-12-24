@@ -1,0 +1,48 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "104-add-user-to-group-htc",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "grace": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AddUserToGroup",
+              "Effect": "Allow",
+              "Action": "iam:AddUserToGroup",
+              "Resource": "arn:aws:iam::111122223333:group/admins"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {
+    "admins": {
+      "inline_policies": {},
+      "managed_policies": [
+        "AdministratorAccess"
+      ]
+    }
+  },
+  "roles": {},
+  "managed_policies": {
+    "AdministratorAccess": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AdministratorAccess",
+          "Effect": "Allow",
+          "Action": "*",
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+  "functions": {}
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "100-attach-user-policy-htc",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "carol": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AttachUserPolicy",
+              "Effect": "Allow",
+              "Action": "iam:AttachUserPolicy",
+              "Resource": "arn:aws:iam::111122223333:user/carol"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {
+    "AdministratorAccess": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AdministratorAccess",
+          "Effect": "Allow",
+          "Action": "*",
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+  "functions": {}
+}

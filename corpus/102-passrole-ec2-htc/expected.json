@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:erin",
+      "target": "role:ec2-admin",
+      "rule": "PE-PASSROLE-EC2",
+      "path": [
+        "user:erin",
+        "role:ec2-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/#iampassrole-ec2runinstances",
+  "notes": "Transcribed from Hacking The Cloud (see 102-passrole-ec2-htc/README.md); scenario 102-passrole-ec2-htc in corpus/INDEX.md."
+}

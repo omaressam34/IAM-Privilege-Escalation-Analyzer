@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:bob",
+      "target": "admin-equivalent",
+      "rule": "PE-CREATE-POLICY-VERSION",
+      "path": [
+        "user:bob",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/#iamcreatepolicyversion",
+  "notes": "Transcribed from Hacking The Cloud (see 099-create-policy-version-htc/README.md); scenario 099-create-policy-version-htc in corpus/INDEX.md."
+}

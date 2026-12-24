@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:grace",
+      "target": "admin-equivalent",
+      "rule": "PE-ADD-USER-TO-GROUP",
+      "path": [
+        "user:grace",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/#iamaddusertogroup",
+  "notes": "Transcribed from Hacking The Cloud (see 104-add-user-to-group-htc/README.md); scenario 104-add-user-to-group-htc in corpus/INDEX.md."
+}

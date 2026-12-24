@@ -1,0 +1,43 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "099-create-policy-version-htc",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "bob": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "CreatePolicyVersion",
+              "Effect": "Allow",
+              "Action": "iam:CreatePolicyVersion",
+              "Resource": "arn:aws:iam::111122223333:policy/developer-policy"
+            }
+          ]
+        }
+      },
+      "managed_policies": [
+        "developer-policy"
+      ],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {
+    "developer-policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ListDevBucket",
+          "Effect": "Allow",
+          "Action": "s3:ListBucket",
+          "Resource": "arn:aws:s3:::dev-bucket"
+        }
+      ]
+    }
+  },
+  "functions": {}
+}

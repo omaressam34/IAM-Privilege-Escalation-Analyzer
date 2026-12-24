@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:frank",
+      "target": "user:admin-user",
+      "rule": "PE-CREATE-ACCESS-KEY",
+      "path": [
+        "user:frank",
+        "user:admin-user"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/#iamcreateaccesskey",
+  "notes": "Transcribed from Hacking The Cloud (see 103-create-access-key-htc/README.md); scenario 103-create-access-key-htc in corpus/INDEX.md."
+}

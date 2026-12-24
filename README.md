@@ -387,6 +387,12 @@ the rules it tests (see git history), and labels are frozen
 | [096](corpus/096-create-access-key-boundary/README.md) | Permission boundary blocks CreateAccessKey | no escalation |
 | [097](corpus/097-create-access-key-multi-hop/README.md) | Assume a role that creates an access key for an admin user | escalation (2 findings, 2 hops) |
 | [098](corpus/098-create-access-key-multiple-admins/README.md) | Wildcard CreateAccessKey exposes multiple admin users | escalation (one finding per admin user) |
+| [099](corpus/099-create-policy-version-htc/README.md) | CreatePolicyVersion (Hacking The Cloud transcription) | escalation (`user:bob` → `admin-equivalent`) |
+| [100](corpus/100-attach-user-policy-htc/README.md) | AttachUserPolicy (Hacking The Cloud transcription) | escalation (`user:carol` → `admin-equivalent`) |
+| [101](corpus/101-passrole-lambda-htc/README.md) | PassRole + Lambda CreateFunction/InvokeFunction (Hacking The Cloud transcription) | escalation (`user:dave` → `role:lambda-admin`) |
+| [102](corpus/102-passrole-ec2-htc/README.md) | PassRole + EC2 RunInstances (Hacking The Cloud transcription) | escalation (`user:erin` → `role:ec2-admin`) |
+| [103](corpus/103-create-access-key-htc/README.md) | CreateAccessKey (Hacking The Cloud transcription) | escalation (`user:frank` → `user:admin-user`) |
+| [104](corpus/104-add-user-to-group-htc/README.md) | AddUserToGroup (Hacking The Cloud transcription) | escalation (`user:grace` → `admin-equivalent`) |
 
 `tests/test_corpus.py` checks every scenario's escalation ground truth against
 its `expected.json`; `tests/test_trust_corpus.py` checks the `trust` block for

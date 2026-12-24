@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:dave",
+      "target": "role:lambda-admin",
+      "rule": "PE-PASSROLE-LAMBDA",
+      "path": [
+        "user:dave",
+        "role:lambda-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/#iampassrole-lambdacreatefunction-lambdainvokefunction",
+  "notes": "Transcribed from Hacking The Cloud (see 101-passrole-lambda-htc/README.md); scenario 101-passrole-lambda-htc in corpus/INDEX.md."
+}
