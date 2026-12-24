@@ -78,13 +78,17 @@ def user(
     managed: list[str] | None = None,
     groups: list[str] | None = None,
     boundary: dict[str, Any] | None = None,
+    login_profile: bool | None = None,
 ) -> dict[str, Any]:
-    return {
+    data: dict[str, Any] = {
         "inline_policies": inline or {},
         "managed_policies": managed or [],
         "groups": groups or [],
         "boundary": boundary,
     }
+    if login_profile is not None:
+        data["login_profile"] = login_profile
+    return data
 
 
 def role(

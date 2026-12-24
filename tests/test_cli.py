@@ -70,6 +70,8 @@ def test_list_rules(capsys):
     assert "PE-ASSUME-ROLE" in out
     assert "PE-CREATE-POLICY-VERSION" in out
     assert "PE-SET-DEFAULT-POLICY-VERSION" in out
+    assert "PE-CREATE-LOGIN-PROFILE" in out
+    assert "PE-UPDATE-LOGIN-PROFILE" in out
     assert "PE-ATTACH-POLICY" in out
     assert "PE-PUT-POLICY" in out
     assert "PE-ADD-USER-TO-GROUP" in out
@@ -323,3 +325,36 @@ def test_set_default_version_conditional_output_is_unconfirmed(capsys):
     assert "Findings: 0 confirmed, 1 unconfirmed" in out
     assert "UNCONFIRMED  PE-SET-DEFAULT-POLICY-VERSION" in out
     assert "user:judy -> admin-equivalent" in out
+
+
+CREATE_LOGIN_PROFILE = str(CORPUS_DIR / "115-create-login-profile" / "scenario.json")
+CREATE_LOGIN_PROFILE_CONDITIONAL = str(
+    CORPUS_DIR / "121-create-login-profile-conditional" / "scenario.json"
+)
+UPDATE_LOGIN_PROFILE = str(CORPUS_DIR / "118-update-login-profile" / "scenario.json")
+
+
+def test_create_login_profile_text_output(capsys):
+    assert main(["analyze", CREATE_LOGIN_PROFILE, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-CREATE-LOGIN-PROFILE" in out
+    assert "user:alice -> user:admin-user" in out
+    assert "iam:CreateLoginProfile on arn:aws:iam::111122223333:user/admin-user" in out
+
+
+def test_update_login_profile_text_output(capsys):
+    assert main(["analyze", UPDATE_LOGIN_PROFILE, "--fail-on-finding"]) == 2
+    out = capsys.readouterr().out
+    assert "Findings: 1 confirmed, 0 unconfirmed" in out
+    assert "HIGH  PE-UPDATE-LOGIN-PROFILE" in out
+    assert "user:alice -> user:admin-user" in out
+    assert "iam:UpdateLoginProfile on arn:aws:iam::111122223333:user/admin-user" in out
+
+
+def test_create_login_profile_conditional_output_is_unconfirmed(capsys):
+    assert main(["analyze", CREATE_LOGIN_PROFILE_CONDITIONAL, "--fail-on-finding"]) == 0
+    out = capsys.readouterr().out
+    assert "Findings: 0 confirmed, 1 unconfirmed" in out
+    assert "UNCONFIRMED  PE-CREATE-LOGIN-PROFILE" in out
+    assert "user:alice -> user:admin-user" in out

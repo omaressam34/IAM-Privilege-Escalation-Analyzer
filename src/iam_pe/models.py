@@ -46,6 +46,7 @@ class Principal:
     boundary: PolicyDocument | None = None
     trust_policy: PolicyDocument | None = None
     groups: tuple[str, ...] = ()
+    login_profile: bool = False
 
     @property
     def id(self) -> str:

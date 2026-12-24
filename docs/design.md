@@ -13,8 +13,9 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- eleven escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
-  `PE-UPDATE-FUNCTION-CODE`, `PE-CREATE-ACCESS-KEY`, `PE-ASSUME-ROLE`,
+- thirteen escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
+  `PE-UPDATE-FUNCTION-CODE`, `PE-CREATE-ACCESS-KEY`,
+  `PE-CREATE-LOGIN-PROFILE`, `PE-UPDATE-LOGIN-PROFILE`, `PE-ASSUME-ROLE`,
   `PE-CREATE-POLICY-VERSION`, `PE-SET-DEFAULT-POLICY-VERSION`,
   `PE-ATTACH-POLICY`, `PE-PUT-POLICY`, `PE-ADD-USER-TO-GROUP` and
   `PE-UPDATE-TRUST-POLICY` — run end-to-end:
@@ -26,8 +27,9 @@ verify, not as a fact.
 - a separate `trust` command: per-role external-exposure classification of
   trust policies (text / JSON).
 
-Planned (see [Roadmap](#roadmap)): more rules, benchmark against existing
-tools.
+Planned (see [Roadmap](#roadmap)): more rules. The offline benchmark against
+Cloudsplaining and PMapper is implemented and measured (see
+[Benchmark methodology and measured results](#benchmark-methodology-and-measured-results)).
 
 ## Non-goals
 
@@ -112,6 +114,13 @@ principal/group attachment used by the evaluator, and stores all versions in
 versions)` (used by `PE-SET-DEFAULT-POLICY-VERSION`). A version wrapper with a
 `Statement` key, an empty/non-object `versions`, a non-string
 `default_version`, or a `default_version` absent from `versions` is rejected.
+
+A user object may include an optional boolean `login_profile` (default
+`false`) recording whether the user already has a console login profile and
+password. It is validated by the loader and stored as
+`Principal.login_profile` (used by `PE-CREATE-LOGIN-PROFILE` and
+`PE-UPDATE-LOGIN-PROFILE`, scenarios 115–125). Roles have no login profile and
+always carry `login_profile=False`.
 
 ## Evaluation semantics
 
@@ -369,9 +378,58 @@ that is admin-equivalent (sorted by principal ID):
 - The snapshot does not model how many access keys a user already holds (AWS
   allows two); the rule assumes a free slot, like the five-version assumption
   for `PE-CREATE-POLICY-VERSION`.
-- Console-credential actions (`iam:CreateLoginProfile`,
-  `iam:UpdateLoginProfile`) and `iam:CreateServiceSpecificCredential` are not
+- Console credentials are handled by `PE-CREATE-LOGIN-PROFILE` /
+  `PE-UPDATE-LOGIN-PROFILE`; `iam:CreateServiceSpecificCredential` is not
   modeled.
+
+## Rules: `PE-CREATE-LOGIN-PROFILE` and `PE-UPDATE-LOGIN-PROFILE`
+
+"Create or reset a console login profile for an admin-equivalent user."
+
+`iam:CreateLoginProfile` sets a console password for an IAM user that has no
+login profile (otherwise AWS returns `EntityAlreadyExists`);
+`iam:UpdateLoginProfile` changes the password of an existing login profile
+(otherwise AWS returns `NoSuchEntity`). Either action on another admin user's
+ARN lets the caller sign in to the AWS console as that user.
+
+| Rule ID | Action | Target precondition |
+|---------|--------|---------------------|
+| `PE-CREATE-LOGIN-PROFILE` | `iam:CreateLoginProfile` | `U.login_profile` is `False` |
+| `PE-UPDATE-LOGIN-PROFILE` | `iam:UpdateLoginProfile` | `U.login_profile` is `True` |
+
+For every principal `P` (user or role) and every IAM user `U` with `P != U`
+(sorted by principal ID) that satisfies the target precondition and is
+admin-equivalent (`is_privileged(account, U)`):
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | `P` may call the action on `U` | `evaluate(P, "<action>", U.arn)` |
+| 2 | The resulting console credentials act as an admin-equivalent user | `evaluate(U, "*", "*")` on `U`'s identity policies (including boundary/deny) |
+
+- `ALLOW` on both steps → confirmed edge `P -> user:U` (scenarios 115, 118,
+  123; role caller and multi-hop through `PE-ASSUME-ROLE` in scenario 116).
+- Step 1 `DENY` → candidate dropped (explicit deny 120, caller boundary 124).
+- No `DENY` with step 1 `UNKNOWN` → unconfirmed edge (scenario 121).
+- Self (`P == U`), non-admin target users (scenario 122), targets whose admin
+  status is capped by a permission boundary (scenario 125), and targets for
+  which the login-profile precondition does not hold (scenarios 117, 119) are
+  skipped.
+- Both actions are evaluated per concrete target user ARN, so a wildcard
+  action/resource expands to one edge per eligible admin-equivalent user
+  (scenario 123). Already-privileged callers may produce rule edges, but the
+  graph only reports paths whose source is not already privileged.
+
+### Known limitations of these rules
+
+- Only admin-equivalent target users are reported; taking over a
+  non-privileged user's console credentials is not turned into a graph edge.
+- Login-profile existence is a boolean in the snapshot; MFA devices, account
+  password policy, `PasswordResetRequired`, service-specific credentials and
+  whether the console login can actually complete are not modeled.
+- The API preconditions (absent vs. present profile) are enforced from the
+  snapshot boolean; if the snapshot is stale, the rule's result reflects the
+  snapshot rather than live IAM state.
+- Targeting the caller's own user is skipped.
 
 ## Rule: `PE-ASSUME-ROLE`
 
@@ -1002,9 +1060,13 @@ the trust/external-access table only and was not run.
    `iam:CreateAccessKey` (`PE-CREATE-ACCESS-KEY`, scenarios 089–098,
    pre-implementation commit `8ca8797`),
    `iam:SetDefaultPolicyVersion` (`PE-SET-DEFAULT-POLICY-VERSION`, scenarios
-   105–114, pre-implementation commit `12fcb94`, with version-history schema)~~
-   Done. Remaining: `iam:CreateLoginProfile` / `iam:UpdateLoginProfile` (needs
-   login profile modeling).
+   105–114, pre-implementation commit `12fcb94`, with version-history schema),
+   `iam:CreateLoginProfile` / `iam:UpdateLoginProfile`
+   (`PE-CREATE-LOGIN-PROFILE` / `PE-UPDATE-LOGIN-PROFILE`, scenarios 115–125,
+   pre-implementation commit `6bc7bbd`, with `login_profile` schema)~~ Done.
+   Remaining: `iam:CreateServiceSpecificCredential`, permission-boundary
+   modification (`iam:PutUserPermissionsBoundary` etc.), and additional
+   service-specific chains.
 6. Conditions on demand: implement operators as scenarios require them.
 7. ~~Benchmark harness + results (Cloudsplaining and PMapper offline, IAM
    Access Analyzer table only).~~ Done.

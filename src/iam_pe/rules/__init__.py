@@ -11,6 +11,7 @@ from .passrole_ec2 import PassRoleEc2Rule
 from .base import Rule
 from .create_access_key import CreateAccessKeyRule
 from .create_policy_version import CreatePolicyVersionRule
+from .login_profile import CreateLoginProfileRule, UpdateLoginProfileRule
 from .passrole_lambda import PassRoleLambdaRule
 from .put_policy import PutPolicyRule
 from .set_default_policy_version import SetDefaultPolicyVersionRule
@@ -29,6 +30,8 @@ RULES: tuple[Rule, ...] = (
     PassRoleEc2Rule(),
     UpdateFunctionCodeRule(),
     CreateAccessKeyRule(),
+    CreateLoginProfileRule(),
+    UpdateLoginProfileRule(),
 )
 
 

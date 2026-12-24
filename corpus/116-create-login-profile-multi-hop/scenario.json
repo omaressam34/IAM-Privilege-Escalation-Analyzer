@@ -49,8 +49,10 @@
           {
             "Sid": "TrustUser",
             "Effect": "Allow",
-            "Action": "sts:AssumeRole",
-            "Resource": "arn:aws:iam::111122223333:user/alice"
+            "Principal": {
+              "AWS": "arn:aws:iam::111122223333:user/alice"
+            },
+            "Action": "sts:AssumeRole"
           }
         ]
       },

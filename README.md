@@ -4,12 +4,15 @@ Offline, read-only Python tool that reads AWS IAM policies, roles and trust
 policies from a JSON snapshot and reports privilege-escalation paths to
 admin-equivalent permissions, with the evidence for every step.
 
-> **Status: eleven rules + trust-exposure analysis implemented.**
+> **Status: thirteen rules + trust-exposure analysis implemented.**
 > `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda → privileged role),
 > `PE-PASSROLE-EC2` (`iam:PassRole` + EC2 → privileged role),
 > `PE-UPDATE-FUNCTION-CODE` (replace a Lambda function's code and invoke it to
 > run as its privileged execution role),
 > `PE-CREATE-ACCESS-KEY` (create programmatic credentials for a privileged user),
+> `PE-CREATE-LOGIN-PROFILE` (create console credentials for an admin user with
+> no login profile), `PE-UPDATE-LOGIN-PROFILE` (reset the console password of
+> an admin user with a login profile),
 > `PE-ASSUME-ROLE` (identity allow + trust policy → role, including multi-hop
 > chains), `PE-CREATE-POLICY-VERSION` (rewrite a managed policy's default
 > version to gain admin-equivalent permissions), `PE-SET-DEFAULT-POLICY-VERSION`
@@ -156,8 +159,9 @@ Findings: 1 confirmed, 0 unconfirmed
 1. **Load** an offline snapshot (`iam-pe.snapshot/v1`) — users, groups, roles,
    trust policies, managed/inline policies (managed policy entries may carry
    version history via `default_version`/`versions`), optional permission
-   boundaries, and optional Lambda functions (`functions`: function name →
-   `{ "role": "<role name>" }`).
+   boundaries, optional Lambda functions (`functions`: function name →
+   `{ "role": "<role name>" }`), and an optional boolean `login_profile` per
+   user (default `false`).
 2. **Evaluate** each required action with a three-valued evaluator:
    `ALLOW` / `DENY` / `UNKNOWN`. Explicit deny wins; permission boundaries
    filter; conditions that are not implemented (or lack a known context value)
@@ -179,6 +183,15 @@ Findings: 1 confirmed, 0 unconfirmed
      admin-equivalent IAM user `U` with `P != U` — `P` may
      `iam:CreateAccessKey` on `U`'s ARN, so `P` can obtain programmatic
      credentials for `U`. Edges point to `U`.
+   - `PE-CREATE-LOGIN-PROFILE`: for a principal `P` (user or role) and an
+     admin-equivalent IAM user `U` with `P != U` and no existing login profile
+     (`login_profile: false`) — `P` may `iam:CreateLoginProfile` on `U`'s ARN,
+     so `P` can set a console password and sign in as `U`. Edges point to `U`.
+   - `PE-UPDATE-LOGIN-PROFILE`: for a principal `P` (user or role) and an
+     admin-equivalent IAM user `U` with `P != U` and an existing login profile
+     (`login_profile: true`) — `P` may `iam:UpdateLoginProfile` on `U`'s ARN,
+     so `P` can reset the console password and sign in as `U`. Edges point to
+     `U`.
    - `PE-ASSUME-ROLE`: for a principal `P` and a role `R` — `P`'s identity
      policy allows `sts:AssumeRole` on `R`, and `R`'s trust policy allows `P`
      to assume it. Edges are emitted for every role `R` (not only privileged
@@ -585,8 +598,19 @@ run; no claim is made about its findings on the corpus.
   not found by this rule). Creating a key for the caller's own user is skipped.
   The snapshot does not model how many access keys a user already has (AWS
   allows two), so the rule assumes a free slot; it also does not model
-  `iam:CreateLoginProfile` / `iam:UpdateLoginProfile` (console credentials) or
-  `iam:CreateServiceSpecificCredential`.
+  `iam:CreateServiceSpecificCredential` (service-specific credentials).
+- `PE-CREATE-LOGIN-PROFILE` / `PE-UPDATE-LOGIN-PROFILE`: only IAM users can be
+  targets, only admin-equivalent target users are reported (taking over a
+  non-privileged user is not turned into a graph edge), and targeting the
+  caller's own user is skipped. The rules enforce the API preconditions
+  through the user's optional `login_profile` boolean (default `false`):
+  `CreateLoginProfile` applies only when `login_profile` is `false` (otherwise
+  AWS returns `EntityAlreadyExists`), and `UpdateLoginProfile` applies only when
+  it is `true` (otherwise AWS returns `NoSuchEntity`). MFA devices, account
+  password policy, `PasswordResetRequired`, and whether the target user's
+  console login can actually complete are not modeled. When several admin
+  users are valid targets, one edge/finding per target is reported in sorted
+  order.
 - No SCPs, session policies or resource-based policies beyond trust policies.
 - No AWS credentials, no API calls, no exploitation.
 

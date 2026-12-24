@@ -244,7 +244,15 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
         where = f"{source}: user {user_name!r}"
         if not isinstance(user_def, dict):
             raise SnapshotError(f"{where} must be an object")
-        principal = Principal(kind="user", name=user_name, arn=f"arn:aws:iam::{account_id}:user/{user_name}")
+        login_profile = user_def.get("login_profile", False)
+        if not isinstance(login_profile, bool):
+            raise SnapshotError(f"{where}: 'login_profile' must be a boolean")
+        principal = Principal(
+            kind="user",
+            name=user_name,
+            arn=f"arn:aws:iam::{account_id}:user/{user_name}",
+            login_profile=login_profile,
+        )
         _fill_policies(principal, user_def, managed, groups, where, allow_groups=True)
         principals[principal.id] = principal
 
