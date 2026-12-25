@@ -616,6 +616,24 @@ run; no claim is made about its findings on the corpus.
 - No SCPs, session policies or resource-based policies beyond trust policies.
 - No AWS credentials, no API calls, no exploitation.
 
+## References and provenance
+
+- Scenarios `099`–`104` transcribe techniques described in Hacking The Cloud,
+  [AWS IAM Privilege Escalation Techniques](https://hackingthe.cloud/aws/exploitation/iam_privilege_escalation/)
+  (accessed 2026-12-24). Each scenario README records the exact section anchor
+  and the policy/ARN details used to adapt the technique to the snapshot
+  format. That page cites Rhino Security Labs,
+  [AWS IAM Privilege Escalation – Methods and Mitigation](https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/).
+- All other scenarios are original synthetic snapshots authored for this
+  corpus; their `expected.json` `provenance` is `original`, and a rationale is
+  in each scenario README. Labels are frozen in `corpus/CHANGELOG.md`.
+- Benchmark behavior is taken from installing and running Cloudsplaining
+  0.9.1 and Principal Mapper 1.1.5 offline against deterministic conversions
+  of the corpus snapshots (methods and raw output in `benchmark/`). AWS IAM
+  Access Analyzer is a live-account service and was **not run**; it appears
+  only in the qualitative trust/external-access comparison table in
+  `benchmark/results.md`.
+
 ## Project layout
 
 ```
@@ -630,7 +648,8 @@ src/iam_pe/            package (runtime: standard library only)
   rules/               escalation rules (one module per rule: passrole_lambda.py,
                        assume_role.py, create_policy_version.py, attach_policy.py,
                        put_policy.py, add_user_to_group.py, update_trust_policy.py,
-                       passrole_ec2.py, update_function_code.py, create_access_key.py)
+                       passrole_ec2.py, update_function_code.py, create_access_key.py,
+                       set_default_policy_version.py, login_profile.py)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface
