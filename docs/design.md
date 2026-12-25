@@ -1014,22 +1014,24 @@ Rules:
   within the question the tool asks? If not, the cell is `not_applicable`.
 
 Measured 2026-12-24 with Cloudsplaining 0.9.1 and Principal Mapper
-(`principalmapper`) 1.1.5 on all 114 scenarios (details, raw output and
+(`principalmapper`) 1.1.5 on all 125 scenarios (details, raw output and
 per-scenario analysis in `benchmark/results.md` and `benchmark/README.md`):
 
 | Ground truth (n) | Cloudsplaining: flagged / not | Cloudsplaining `-aR`: flagged / not | PMapper: flagged / not |
 |------------------|-------------------------------|-------------------------------------|------------------------|
-| `confirmed` (44) | 25 / 19 | 30 / 14 | 31 / 13 |
-| `none` (50) | 32 / 18 | 32 / 18 | 10 / 40 |
-| `unconfirmed-only` (11) | 7 / 4 | 7 / 4 | 1 / 10 |
+| `confirmed` (48) | 29 / 19 | 34 / 14 | 33 / 15 |
+| `none` (56) | 37 / 19 | 37 / 19 | 11 / 45 |
+| `unconfirmed-only` (12) | 8 / 4 | 8 / 4 | 1 / 11 |
 | `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
 
 Differences are attributed to the question/target and modeling choices:
 Cloudsplaining scans policy documents (flagging already-admin targets'
 policies and unconstrained policies neutralized by denies or boundaries, while
-missing resource-scoped escalation permissions), and PMapper's graph analysis
-differs on cross-principal policy modification, `iam:AddUserToGroup`,
-`iam:SetDefaultPolicyVersion`, permission boundaries, UpdateAssumeRolePolicy
+missing resource-scoped escalation permissions, including the login-profile
+caller policies in scenarios 115–125), and PMapper's graph analysis differs on
+cross-principal policy modification, `iam:AddUserToGroup`,
+`iam:SetDefaultPolicyVersion`, `iam:UpdateLoginProfile` and the create-login
+profile precondition, permission boundaries, UpdateAssumeRolePolicy
 preconditions, UpdateFunctionCode without `lambda:InvokeFunction`, and literal
 `*` resource probes for EC2/Lambda creation. IAM Access Analyzer is compared in
 the trust/external-access table only and was not run.

@@ -113,3 +113,14 @@ scenario,ground_truth,cloudsplaining,cloudsplaining_flag_all_risky_actions,pmapp
 112-set-default-version-conditional,unconfirmed-only,not_flagged,not_flagged,not_flagged
 113-set-default-version-role-chain,confirmed,not_flagged,flagged,not_flagged
 114-set-default-version-other-user,none,not_flagged,not_flagged,not_flagged
+115-create-login-profile,confirmed,flagged,flagged,flagged
+116-create-login-profile-multi-hop,confirmed,flagged,flagged,flagged
+117-create-login-profile-already-exists,none,flagged,flagged,flagged
+118-update-login-profile,confirmed,flagged,flagged,not_flagged
+119-update-login-profile-no-profile,none,flagged,flagged,not_flagged
+120-create-login-profile-deny,none,flagged,flagged,not_flagged
+121-create-login-profile-conditional,unconfirmed-only,flagged,flagged,not_flagged
+122-create-login-profile-not-admin,none,not_flagged,not_flagged,not_flagged
+123-update-login-profile-wildcard,confirmed,flagged,flagged,not_flagged
+124-create-login-profile-caller-boundary,none,flagged,flagged,not_flagged
+125-update-login-profile-target-boundary,none,flagged,flagged,not_flagged

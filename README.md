@@ -448,7 +448,7 @@ scenarios 010–018.
 
 ## Benchmark results
 
-Measured on 2026-12-24 against the frozen 114-scenario corpus, offline with no
+Measured on 2026-12-24 against the frozen 125-scenario corpus, offline with no
 AWS credentials or API calls: Cloudsplaining 0.9.1 (`scan`, plus the
 `--flag-all-risky-actions` sensitivity run) and Principal Mapper
 (`principalmapper`) 1.1.5 through its offline library functions. Method,
@@ -459,18 +459,20 @@ environment setup, raw output and per-scenario analysis are in
 
 | Ground truth (n) | Cloudsplaining: flagged / not | Cloudsplaining `-aR`: flagged / not | PMapper: flagged / not |
 |------------------|-------------------------------|-------------------------------------|------------------------|
-| `confirmed` (44) | 25 / 19 | 30 / 14 | 31 / 13 |
-| `none` (50) | 32 / 18 | 32 / 18 | 10 / 40 |
-| `unconfirmed-only` (11) | 7 / 4 | 7 / 4 | 1 / 10 |
+| `confirmed` (48) | 29 / 19 | 34 / 14 | 33 / 15 |
+| `none` (56) | 37 / 19 | 37 / 19 | 11 / 45 |
+| `unconfirmed-only` (12) | 8 / 4 | 8 / 4 | 1 / 11 |
 | `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
 
 These counts are scenario-level verdicts, not accuracy scores: the tools answer
 different questions. Cloudsplaining reports policy-document findings (so it
 flags already-admin targets' policies and unconstrained caller policies
 neutralized by denies or boundaries, and misses resource-scoped escalation
-permissions); PMapper is graph-based but differs in modeled techniques and
+permissions, including the login-profile caller policies in scenarios
+115–125); PMapper is graph-based but differs in modeled techniques and
 preconditions (cross-principal policy modification, `iam:AddUserToGroup`,
-`iam:SetDefaultPolicyVersion`, permission boundaries,
+`iam:SetDefaultPolicyVersion`, `iam:UpdateLoginProfile` and the create-login
+profile "profile must not exist" precondition, permission boundaries,
 UpdateAssumeRolePolicy without `sts:AssumeRole`, UpdateFunctionCode without
 `lambda:InvokeFunction`, and literal `*` resource probes for EC2/Lambda
 creation). Details and scenario references are in

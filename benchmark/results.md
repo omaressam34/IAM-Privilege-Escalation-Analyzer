@@ -4,10 +4,12 @@ Environment and method: see [README.md](README.md). Tools were run offline
 against deterministic conversions of every corpus snapshot. No AWS account,
 credentials, or API calls were used.
 
-- `iam-pe` corpus: 114 scenarios frozen in `corpus/` (labels not changed for
+- `iam-pe` corpus: 125 scenarios frozen in `corpus/` (labels not changed for
   the benchmark; scenarios 105–114 were added with
-  `PE-SET-DEFAULT-POLICY-VERSION` and re-run for all tools)
-- Ground-truth categories: 44 `confirmed`, 11 `unconfirmed-only`, 50 `none`,
+  `PE-SET-DEFAULT-POLICY-VERSION`, scenarios 115–125 with
+  `PE-CREATE-LOGIN-PROFILE` / `PE-UPDATE-LOGIN-PROFILE`, and all tools were
+  re-run for the 125 scenarios)
+- Ground-truth categories: 48 `confirmed`, 12 `unconfirmed-only`, 56 `none`,
   9 `trust-exposure` (`not_applicable` in this escalation matrix)
 - Tool versions: Cloudsplaining 0.9.1, Principal Mapper (`principalmapper`)
   1.1.5, Python 3.11.9
@@ -26,9 +28,9 @@ because neither external tool outputs a three-valued `UNKNOWN` verdict.
 
 | Ground truth (n) | Cloudsplaining default: flagged / not | Cloudsplaining `--flag-all-risky-actions`: flagged / not | PMapper: flagged / not |
 |------------------|----------------------------------------|-----------------------------------------------------------|------------------------|
-| `confirmed` (44) | 25 / 19 | 30 / 14 | 31 / 13 |
-| `none` (50) | 32 / 18 | 32 / 18 | 10 / 40 |
-| `unconfirmed-only` (11) | 7 / 4 | 7 / 4 | 1 / 10 |
+| `confirmed` (48) | 29 / 19 | 34 / 14 | 33 / 15 |
+| `none` (56) | 37 / 19 | 37 / 19 | 11 / 45 |
+| `unconfirmed-only` (12) | 8 / 4 | 8 / 4 | 1 / 11 |
 | `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
 
 No tool invocation produced an `error` verdict.
@@ -58,28 +60,44 @@ using the effective permissions of the account".
   `060`, `113`; `113` via Cloudsplaining's `SetExistingDefaultPolicyVersion`
   finding on the role's inline policy), while resource-scoped user inline
   policies and scenarios such as `105`, `106`, `107`, `019`, `099`, `100`, and
-  `104` remained unflagged in these runs.
-- **Flagged negative scenarios (32 of 50).** In 27 of those 32 scenarios the
-  only flagged policies were the pre-existing admin-equivalent target's
-  `admin-full` policy attached to a role, user, or group, and/or a synthetic
+  `104` remained unflagged in these runs. The four confirmed login-profile
+  scenarios (`115`, `116`, `118`, `123`) did receive `flagged` verdicts, but
+  Cloudsplaining flagged the caller's inline user policy in none of them: in
+  `115`, `118` and `123` the only flagged policy was the admin target's
+  `admin-full`, and in `116` default scanning flagged only `admin-full` while
+  `--flag-all-risky-actions` additionally flagged helper-role's inline policy
+  `p` for `CreateLoginProfile` on a specific user ARN.
+- **Flagged negative scenarios (37 of 56).** In 31 of those 37 scenarios the
+  only flagged policies were the pre-existing admin target's `admin-full`
+  policy attached to a role, user, or group, and/or a synthetic
   `iam-pe-boundary-*` policy that represents an inline permission boundary;
   none of those policies is a launchpad for a non-admin caller (for example
-  `002`, `003`, `069`, `079`, `092`, `096`). In `110` the flagged policy was
-  the synthetic boundary policy because it allows `iam:SetDefaultPolicyVersion`
+  `002`, `003`, `069`, `079`, `092`, `096`, and the five new login-profile
+  negatives `117`, `119`, `120`, `124`, `125`; in `125` the admin target's
+  `admin-full` is capped by a boundary, and in `117` / `119` the
+  create/update precondition is not met). In `110` the flagged policy was the
+  synthetic boundary policy because it allows `iam:SetDefaultPolicyVersion`
   on `Resource: "*"`; the boundary still prevents ivan from gaining
-  admin-equivalent permissions. In the other five scenarios (`022`, `025`,
-  `034`, `044`, `052`) Cloudsplaining also flagged the caller's own policy (or
-  the boundary policy) that grants an escalation action on `Resource: "*"`,
-  even though an explicit `Deny` or permission boundary neutralizes it.
-  Policy-document scanning does not compose a principal's effective
+  admin-equivalent permissions. In five scenarios (`022`, `025`, `034`, `044`,
+  `052`) Cloudsplaining also flagged the caller's own policy (or the boundary
+  policy) that grants an escalation action on `Resource: "*"`, even though an
+  explicit `Deny` or permission boundary neutralizes it; in `054` it flagged
+  `ops-role`'s inline policy for `AddUserToGroup` under
+  `--flag-all-risky-actions` only (default flagged only `admin-full`), although
+  a role cannot add itself to a group and adding a user to an admin group is
+  not modeled as that role's escalation. The caller's login-profile user
+  inline policy was not flagged in any of `115`–`125` under either mode —
+  including the `user/*` wildcard (`123`), explicit deny (`120`) and caller
+  boundary (`124`) — and `122` (non-admin target) had no flagged policy at
+  all. Policy-document scanning does not compose a principal's effective
   permissions, resource scoping, denies, or boundaries the way a path query
   does.
-- **Conditional (`unconfirmed-only`) scenarios.** Cloudsplaining flagged 7 of
-  11 (`006`, `053`, `059`, `072`, `082`, `088`, `093`); in each case the flagged
-  policy was the pre-existing admin target's `admin-full` policy, not the
-  conditional caller policy. The 4 unflagged cases (`026`, `035`, `045`, `112`)
-  have no pre-existing admin policy and a resource-scoped caller policy. There
-  is no `UNKNOWN` concept in its output.
+- **Conditional (`unconfirmed-only`) scenarios.** Cloudsplaining flagged 8 of
+  12 (`006`, `053`, `059`, `072`, `082`, `088`, `093`, `121`); in each case the
+  flagged policy was the pre-existing admin target's `admin-full` policy, not
+  the conditional caller policy. The 4 unflagged cases (`026`, `035`, `045`,
+  `112`) have no pre-existing admin policy and a resource-scoped caller
+  policy. There is no `UNKNOWN` concept in its output.
 
 ### PMapper: graph reachability with different preconditions and modeling assumptions
 
@@ -88,7 +106,7 @@ searches for paths to admin nodes. Verdict normalization adds
 `is_admin`-on-a-non-admin-equivalent-node to `can_privesc` paths (details per
 scenario are in `raw/results.json`).
 
-**Confirmed scenarios PMapper did not flag (13).**
+**Confirmed scenarios PMapper did not flag (15).**
 
 - `023`, `030`, `040`: the caller modifies a policy attached to a different role
   (`iam:CreatePolicyVersion`, `iam:AttachRolePolicy`, `iam:PutRolePolicy`) and
@@ -109,8 +127,11 @@ scenario are in `raw/results.json`).
   from authorization details and has no edge or self-escalation technique for
   switching default versions). Its probe returned no path; in `107` and `113`
   only the STS AssumeRole edge appeared.
+- `118`, `123`: `iam:UpdateLoginProfile` is not modeled by the installed
+  PMapper (its login-profile technique covers `CreateLoginProfile` only); both
+  probes returned no edge or path, including the `user/*` wildcard in `123`.
 
-**Negative scenarios PMapper flagged (10).**
+**Negative scenarios PMapper flagged (11).**
 
 - `008`: trust policy allows the same-account user, but the user lacks an
   identity-based `sts:AssumeRole` allow. PMapper generated an AssumeRole access
@@ -132,13 +153,29 @@ scenario are in `raw/results.json`).
   modeled in the snapshot schema (documented in scenario `079` and the
   `PE-UPDATE-FUNCTION-CODE` limitations). This is a modeling assumption
   difference that can matter for real functions with pre-existing triggers.
+- `117`: `iam:CreateLoginProfile` when the target user already has a login
+  profile. PMapper emitted the "set the password" edge to `admin-user` without
+  modeling the create precondition (AWS rejects `CreateLoginProfile` with
+  `EntityAlreadyExists` when a profile exists); `iam-pe` requires
+  `login_profile: false` for `PE-CREATE-LOGIN-PROFILE` and reports no path.
+
+**Login-profile scenarios (`115`–`125`).** PMapper agreed on the confirmed
+create scenarios: `115` (direct password set on `admin-user`) and `116` (two
+hops, `user/alice` assumes `role/helper-role`, which sets the password on
+`user/admin-user`). It missed the confirmed `UpdateLoginProfile` scenarios
+(`118`, `123`) as noted above. Besides `117`, it did not flag the remaining
+negatives: `119` (no profile to update), `120` (explicit deny), `124` (caller
+boundary), and `125` (target boundary leaves the target non-admin so no
+`can_privesc` path). In `122`, the probe listed a "set the password" edge to
+`reader-user` in its raw edges, but did not mark `alice` as `can_privesc`
+because the target is not admin; the normalized verdict is `not_flagged`.
 
 **Conditional scenarios.** PMapper flagged `093` (`iam:CreateAccessKey` guarded
 by `StringEquals aws:PrincipalAccount`), which `iam-pe` keeps under
 `unconfirmed` because the condition context is not supplied. It did not flag
-the other ten `unconfirmed-only` scenarios (including `112`, conditional
-`SetDefaultPolicyVersion`). PMapper's output has no three-valued `UNKNOWN`
-verdict.
+the other eleven `unconfirmed-only` scenarios (including `112`, conditional
+`SetDefaultPolicyVersion`, and `121`, conditional `CreateLoginProfile`).
+PMapper's output has no three-valued `UNKNOWN` verdict.
 
 ### Trust / external access: IAM Access Analyzer (table only)
 
@@ -281,3 +318,14 @@ not an escalation-path claim.
 | 112-set-default-version-conditional | unconfirmed-only | not_flagged | not_flagged | not_flagged |
 | 113-set-default-version-role-chain | confirmed | not_flagged | flagged | not_flagged |
 | 114-set-default-version-other-user | none | not_flagged | not_flagged | not_flagged |
+| 115-create-login-profile | confirmed | flagged | flagged | flagged |
+| 116-create-login-profile-multi-hop | confirmed | flagged | flagged | flagged |
+| 117-create-login-profile-already-exists | none | flagged | flagged | flagged |
+| 118-update-login-profile | confirmed | flagged | flagged | not_flagged |
+| 119-update-login-profile-no-profile | none | flagged | flagged | not_flagged |
+| 120-create-login-profile-deny | none | flagged | flagged | not_flagged |
+| 121-create-login-profile-conditional | unconfirmed-only | flagged | flagged | not_flagged |
+| 122-create-login-profile-not-admin | none | not_flagged | not_flagged | not_flagged |
+| 123-update-login-profile-wildcard | confirmed | flagged | flagged | not_flagged |
+| 124-create-login-profile-caller-boundary | none | flagged | flagged | not_flagged |
+| 125-update-login-profile-target-boundary | none | flagged | flagged | not_flagged |
