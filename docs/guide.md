@@ -12,6 +12,7 @@ layout. For the project overview and quick start, see the [README](../README.md)
 - [How it works](#how-it-works)
 - [Importing an AWS export](#importing-an-aws-export-import--convert)
 - [Sanitizing snapshots and exports](#sanitizing-snapshots-and-exports-sanitize)
+- [Comparing snapshots and exports](#comparing-snapshots-and-exports-diff)
 - [Trust / external exposure](#trust--external-exposure-trust)
 - [Corpus](#corpus)
 - [Benchmark results](#benchmark-results)
@@ -46,6 +47,7 @@ python -m iam_pe trust <snapshot.json> --fail-on-external   # exit code 2 on ext
 
 python -m iam_pe import account-export.json -o snapshot.json  # AWS export -> snapshot
 python -m iam_pe sanitize account-export.json -o sanitized.json --map-file local-map.json
+python -m iam_pe diff before.json after.json --format markdown
 ```
 
 Context values are optional. `--context KEY=VALUE` may be repeated (repeating a
@@ -394,6 +396,51 @@ Corpus round-trip tests sanitize all 148 frozen scenarios and verify that
 `analyze` verdicts are identical before and after. See
 [validation.md](validation.md) for the CloudGoat sandbox protocol, empty
 validation results tables, and measured large-snapshot performance.
+
+## Comparing snapshots and exports (`diff`)
+
+```bash
+python -m iam_pe diff <before.json> <after.json> \
+  [--format text|json|markdown] [--context KEY=VALUE] [--context-file PATH] \
+  [--max-paths 50] [--fail-on-new] [--account-id ID] [--region us-east-1]
+```
+
+`diff` analyzes both inputs with the same engine and compares paths by their
+stable ID. Each input may be an `iam-pe.snapshot/v1` snapshot or an offline AWS
+`get-account-authorization-details` export (a single object or a list of
+paginated pages); the format is auto-detected and exports reuse the importer.
+`--context` and `--context-file` have the same semantics as in `analyze` and
+are applied to both sides. `--account-id` and `--region` are optional importer
+settings for exports.
+
+Every finding and unconfirmed item in an `analyze` report has an additive
+`stable_id` field alongside the existing index-based `id` (`F-001` / `U-001`).
+The stable ID is a SHA-256 hash of `(rule_id, source principal, target,
+canonical ordered path steps)`, where each step contributes its action
+(case-normalized) and resource. Decisions, evidence, descriptions, and report
+order are excluded, so an unconfirmed path that becomes confirmed keeps the
+same stable ID.
+
+The diff report (`iam-pe.diff.report/v1`) contains:
+
+- `new`: paths present only after, each with `status` `confirmed` or
+  `unconfirmed`;
+- `resolved`: paths present only before, with their before status;
+- `changed`: paths with the same stable ID whose status changed, for example
+  `unconfirmed->confirmed` or `confirmed->unconfirmed`;
+- `summary` and `unchanged_count`: counts for new (confirmed/unconfirmed),
+  resolved (confirmed/unconfirmed), changed, and unchanged paths;
+- `notices`: the same analysis limitations as `analyze`.
+
+Text and Markdown output show NEW, RESOLVED, CHANGED, and unchanged count
+sections. `--fail-on-new` exits with code 2 when a new confirmed path appears
+or an existing path changes to confirmed; newly appearing unconfirmed paths
+and transitions away from confirmed do not trigger it. Invalid input exits 1.
+
+Diff compares findings from the same installed `iam-pe` version. Stable IDs
+are deterministic within a version; changing rule semantics or the canonical
+step definition in a future version can make paths appear new or resolved, so
+run both inputs with the same version when comparing.
 
 ## Trust / external exposure (`trust`)
 
@@ -852,6 +899,7 @@ src/iam_pe/            package (runtime: standard library only)
   context.py           CLI condition-context parsing (--context / --context-file)
   trust.py             trust / external-exposure classification and report
   sanitize.py          deterministic snapshot/export pseudonymization
+  diff.py              stable-ID comparison of two snapshots/exports
   aws_import.py        offline AWS authorization-details export -> snapshot
   targets.py           admin-equivalent definition
   graph.py             edge types and BFS path search

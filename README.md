@@ -25,8 +25,9 @@ API calls, no exploitation.
   policy and trust modification, group membership, and permissions boundaries.
 - **More than path finding.** Includes condition-context evaluation, per-role
   trust-exposure analysis, deterministic snapshot/export sanitization, an
-  offline AWS export importer with paginated-export support, JSON/Mermaid
-  output, and CI-friendly exit codes.
+  offline AWS export importer with paginated-export support, stable-ID
+  snapshot diffing, text/JSON/Markdown/Mermaid output, and CI-friendly exit
+  codes.
 - **Validated and transparent.** A frozen 148-scenario corpus and 566 tests
   back the implementation; an offline benchmark against Cloudsplaining and
   PMapper is published scenario by scenario.
@@ -57,7 +58,17 @@ python -m iam_pe analyze snapshot.json --format json      # machine-readable rep
 python -m iam_pe analyze snapshot.json --format markdown  # report for docs/PRs
 python -m iam_pe analyze snapshot.json --format mermaid   # flowchart for docs
 python -m iam_pe analyze snapshot.json --fail-on-finding  # exit 2 on confirmed findings
+python -m iam_pe diff before.json after.json --format markdown  # compare findings
+python -m iam_pe diff before.json after.json --fail-on-new      # exit 2 on new confirmed path
 ```
+
+Every finding and unconfirmed item has a deterministic `stable_id` derived from
+its rule, source, target, and ordered action/resource steps (decisions and
+evidence are excluded, so an unconfirmed path that becomes confirmed keeps the
+same ID). `diff` accepts snapshots or AWS exports, reports NEW, RESOLVED, and
+CHANGED status transitions plus an unchanged count, and supports the same
+`--context` / `--context-file` options as `analyze`. Compare inputs with the
+same installed `iam-pe` version.
 
 Every `analyze` report in text, JSON, and Markdown includes a top-level
 `notices` list: SCPs, session policies, and resource-based policies beyond

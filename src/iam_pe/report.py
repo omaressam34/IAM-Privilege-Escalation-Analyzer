@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any, Mapping, Sequence
@@ -20,6 +21,43 @@ ANALYSIS_NOTICES: tuple[str, ...] = (
     "Permission boundaries are only partially evaluated: the evaluator models boundary allow/deny filtering for modeled identity-policy requests, but not every AWS boundary interaction with other controls.",
     "Confirmed paths may still be blocked by unseen controls that iam-pe does not evaluate, including SCPs, session policies, non-trust resource-based policies, and incomplete permission-boundary interactions.",
 )
+
+
+def stable_finding_id(
+    rule_id: str,
+    source: str,
+    target: str,
+    steps: Sequence[Step | Mapping[str, Any]],
+) -> str:
+    """Return a deterministic ID for a path independent of report ordering.
+
+    The hash covers the rule, source, target, and ordered ``(action, resource)``
+    step sequence. Decisions, evidence, descriptions, and index-based IDs are
+    intentionally excluded so an unconfirmed path that becomes confirmed keeps
+    the same stable ID.
+    """
+
+    canonical_steps: list[dict[str, str]] = []
+    for step in steps:
+        if isinstance(step, Mapping):
+            action = step["action"]
+            resource = step["resource"]
+        else:
+            action = step.action
+            resource = step.resource
+        canonical_steps.append(
+            {"action": str(action).lower(), "resource": str(resource)}
+        )
+    payload = {
+        "rule_id": rule_id,
+        "source": source,
+        "target": target,
+        "steps": canonical_steps,
+    }
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
 def _step_to_dict(step: Step) -> dict[str, Any]:
@@ -56,6 +94,9 @@ def build_report(
         findings.append(
             {
                 "id": f"F-{index:03d}",
+                "stable_id": stable_finding_id(
+                    first_edge.rule_id, path.source, path.target, steps
+                ),
                 "rule": first_edge.rule_id,
                 "severity": first_edge.severity,
                 "title": first_edge.title,
@@ -73,6 +114,9 @@ def build_report(
         unconfirmed_items.append(
             {
                 "id": f"U-{index:03d}",
+                "stable_id": stable_finding_id(
+                    edge.rule_id, edge.src, edge.dst, edge.steps
+                ),
                 "rule": edge.rule_id,
                 "source": edge.src,
                 "target": edge.dst,

@@ -1077,6 +1077,7 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
   "findings": [
     {
       "id": "F-001",
+      "stable_id": "sha256:...",
       "rule": "PE-PASSROLE-LAMBDA",
       "severity": "high",
       "title": "...",
@@ -1098,7 +1099,7 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
     }
   ],
   "unconfirmed": [
-    {"id": "U-001", "rule": "...", "source": "...", "target": "...", "steps": []}
+    {"id": "U-001", "stable_id": "sha256:...", "rule": "...", "source": "...", "target": "...", "steps": []}
   ],
   "summary": {"findings": 1, "unconfirmed": 0}
 }
@@ -1110,6 +1111,13 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
 - `context` (optional) — present in the JSON report only when a non-empty
   condition context was supplied via `--context` / `--context-file`, as a
   sorted object mapping condition keys to their supplied values.
+- `stable_id` — additive deterministic ID on every finding and unconfirmed
+  item. It is `sha256:` plus the SHA-256 hex digest of canonical JSON for
+  `(rule_id, source, target, ordered steps)`, where each step is
+  `{"action": lowercased action, "resource": resource}`. Decisions, evidence,
+  descriptions, and index-based `id` values are excluded, so an unconfirmed
+  path that becomes confirmed keeps the same stable ID. Existing `id` values
+  (`F-001`, `U-001`) remain unchanged.
 - `notices` — top-level list of strings always present in every `analyze`
   report. It states that SCPs are not evaluated, session policies are not
   evaluated, resource-based policies are not evaluated except the existing
@@ -1127,6 +1135,38 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
   notices.
 - `--fail-on-finding` exits with code 2 when `summary.findings > 0` (useful in
   CI). Invalid input (including malformed context arguments) exits with code 1.
+
+## Diff (`diff`)
+
+```bash
+python -m iam_pe diff <before.json> <after.json>
+    [--format text|json|markdown] [--context KEY=VALUE] [--context-file PATH]
+    [--max-paths 50] [--fail-on-new] [--account-id ID] [--region us-east-1]
+```
+
+`iam_pe.diff.load_diff_input(path)` auto-detects an `iam-pe.snapshot/v1`
+snapshot or an offline AWS authorization-details export (single object or list
+of pages, converted with the same importer) and returns `(Account, warnings)`.
+The CLI analyzes both inputs with `analyze_account` using the same context and
+`--max-paths`, then `build_diff(before_report, after_report)` matches entries
+by `stable_id`:
+
+- entries only in `after` are `new` (each tagged `confirmed` or `unconfirmed`);
+- entries only in `before` are `resolved`;
+- entries in both with different status are `changed` with `before_status`,
+  `after_status`, and `change` (for example `unconfirmed->confirmed`);
+- entries in both with the same status contribute to `unchanged` /
+  `unchanged_count`.
+
+The diff report schema is `iam-pe.diff.report/v1` and includes `summary`,
+`new`, `resolved`, `changed`, `unchanged_count`, and the same `notices` list as
+`analyze`. Output formats are text, JSON, and Markdown. `--fail-on-new` exits 2
+when any `new` entry is confirmed or any `changed` entry transitions to
+`confirmed`; new unconfirmed entries and transitions away from confirmed do not
+trigger it. Diff is intended to compare findings from the same installed
+`iam-pe` version: stable IDs are deterministic within a version, but a future
+change to rule semantics or the canonical step definition can change IDs and
+make paths appear new or resolved.
 
 ## Sanitization (`sanitize`)
 

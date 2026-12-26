@@ -11,6 +11,14 @@ from pathlib import Path
 from .analyzer import analyze_account
 from .aws_import import AuthorizationDetailsError, convert_authorization_details
 from .context import ContextError, build_context
+from .diff import (
+    build_diff,
+    diff_has_new_confirmed,
+    load_diff_input,
+    render_diff_json,
+    render_diff_markdown,
+    render_diff_text,
+)
 from .loader import SnapshotError, load_snapshot
 from .report import render_json, render_markdown, render_mermaid, render_text
 from .rules import RULES
@@ -78,6 +86,49 @@ def build_parser() -> argparse.ArgumentParser:
     importer.add_argument("--account-id", help="12-digit AWS account ID (default: from ARNs)")
     importer.add_argument(
         "--region", default="us-east-1", help="region for region-scoped ARNs (default: us-east-1)"
+    )
+
+    differ = subparsers.add_parser(
+        "diff",
+        help="compare findings between two snapshots or AWS exports",
+    )
+    differ.add_argument("before", help="before snapshot or AWS export JSON")
+    differ.add_argument("after", help="after snapshot or AWS export JSON")
+    differ.add_argument(
+        "--format", choices=("text", "json", "markdown"), default="text"
+    )
+    differ.add_argument("--max-paths", type=int, default=50)
+    differ.add_argument(
+        "--context",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help=(
+            "condition key value for request context; repeat for multiple keys or "
+            "multi-valued keys"
+        ),
+    )
+    differ.add_argument(
+        "--context-file",
+        metavar="PATH",
+        help="JSON object mapping condition keys to scalar values or arrays of values",
+    )
+    differ.add_argument(
+        "--fail-on-new",
+        action="store_true",
+        help=(
+            "exit with code 2 when a new confirmed path appears or an existing "
+            "path changes to confirmed"
+        ),
+    )
+    differ.add_argument(
+        "--account-id",
+        help="12-digit AWS account ID for AWS export inputs (default: from ARNs)",
+    )
+    differ.add_argument(
+        "--region",
+        default="us-east-1",
+        help="region for region-scoped ARNs in AWS export inputs (default: us-east-1)",
     )
 
     sanitizer = subparsers.add_parser(
@@ -176,6 +227,41 @@ def _cmd_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_diff(args: argparse.Namespace) -> int:
+    try:
+        context = build_context(args.context, args.context_file)
+        before_account, before_warnings = load_diff_input(
+            args.before, account_id=args.account_id, region=args.region
+        )
+        after_account, after_warnings = load_diff_input(
+            args.after, account_id=args.account_id, region=args.region
+        )
+    except (OSError, SnapshotError, AuthorizationDetailsError, ContextError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    for warning in (*before_warnings, *after_warnings):
+        print(f"warning: {warning}", file=sys.stderr)
+
+    before_report = analyze_account(
+        before_account, max_paths=args.max_paths, context=context or None
+    )
+    after_report = analyze_account(
+        after_account, max_paths=args.max_paths, context=context or None
+    )
+    diff_report = build_diff(before_report, after_report)
+    renderers = {
+        "text": render_diff_text,
+        "json": render_diff_json,
+        "markdown": render_diff_markdown,
+    }
+    sys.stdout.write(renderers[args.format](diff_report))
+
+    if args.fail_on_new and diff_has_new_confirmed(diff_report):
+        return 2
+    return 0
+
+
 def _cmd_sanitize(args: argparse.Namespace) -> int:
     try:
         data = json.loads(Path(args.input).read_text(encoding="utf-8"))
@@ -232,6 +318,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_trust(args)
     if args.command in ("import", "convert"):
         return _cmd_import(args)
+    if args.command == "diff":
+        return _cmd_diff(args)
     if args.command == "sanitize":
         return _cmd_sanitize(args)
     if args.command == "list-rules":
