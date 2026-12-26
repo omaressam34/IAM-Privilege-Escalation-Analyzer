@@ -1067,6 +1067,13 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
   "tool": "iam-pe",
   "tool_version": "0.1.0",
   "scenario": "001-passrole-lambda-admin",
+  "notices": [
+    "Service control policies (SCPs) are not evaluated; ...",
+    "Session policies are not evaluated; ...",
+    "Resource-based policies are not evaluated except the existing trust-policy handling ...",
+    "Permission boundaries are only partially evaluated: ...",
+    "Confirmed paths may still be blocked by unseen controls ..."
+  ],
   "findings": [
     {
       "id": "F-001",
@@ -1103,10 +1110,21 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
 - `context` (optional) — present in the JSON report only when a non-empty
   condition context was supplied via `--context` / `--context-file`, as a
   sorted object mapping condition keys to their supplied values.
-- `text` — human-readable (default).
+- `notices` — top-level list of strings always present in every `analyze`
+  report. It states that SCPs are not evaluated, session policies are not
+  evaluated, resource-based policies are not evaluated except the existing
+  trust-policy handling for `sts:AssumeRole`, permission boundaries are only
+  partially evaluated as implemented (boundary allow/deny filtering for modeled
+  identity-policy requests), and confirmed paths may still be blocked by unseen
+  controls. The same list is rendered by the text, JSON, and Markdown outputs.
+- `text` — human-readable (default); prints the notices before findings or the
+  no-findings message.
 - `json` — machine-readable, used by tests and the benchmark harness.
+- `markdown` — Markdown report with summary, notices, findings, steps,
+  evidence, remediation, and an unconfirmed section when present.
 - `mermaid` — `flowchart LR` of findings (confirmed edges solid, unconfirmed
-  dashed).
+  dashed). Mermaid is a graph view only; use text, JSON, or Markdown for the
+  notices.
 - `--fail-on-finding` exits with code 2 when `summary.findings > 0` (useful in
   CI). Invalid input (including malformed context arguments) exits with code 1.
 

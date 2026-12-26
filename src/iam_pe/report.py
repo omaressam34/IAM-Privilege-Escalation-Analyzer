@@ -11,6 +11,16 @@ from .graph import Path, Step, UnconfirmedEdge
 
 REPORT_SCHEMA = "iam-pe.report/v1"
 
+# Every analyze report carries these notices. They are deliberately explicit so
+# a confirmed path is never misread as proof that no unmodeled control blocks it.
+ANALYSIS_NOTICES: tuple[str, ...] = (
+    "Service control policies (SCPs) are not evaluated; organization-level policies may block or alter the modeled permissions.",
+    "Session policies are not evaluated; permissions of assumed-role sessions may be narrower than the modeled principal policies.",
+    "Resource-based policies are not evaluated except the existing trust-policy handling for sts:AssumeRole; resource policies may allow or block access outside this model.",
+    "Permission boundaries are only partially evaluated: the evaluator models boundary allow/deny filtering for modeled identity-policy requests, but not every AWS boundary interaction with other controls.",
+    "Confirmed paths may still be blocked by unseen controls that iam-pe does not evaluate, including SCPs, session policies, non-trust resource-based policies, and incomplete permission-boundary interactions.",
+)
+
 
 def _step_to_dict(step: Step) -> dict[str, Any]:
     return {
@@ -75,6 +85,7 @@ def build_report(
         "tool": "iam-pe",
         "tool_version": __version__,
         "scenario": scenario,
+        "notices": list(ANALYSIS_NOTICES),
         "findings": findings,
         "unconfirmed": unconfirmed_items,
         "summary": {"findings": len(findings), "unconfirmed": len(unconfirmed_items)},
@@ -103,10 +114,15 @@ def render_text(report: dict[str, Any]) -> str:
         f"Scenario: {report['scenario']}",
         f"Findings: {summary['findings']} confirmed, {summary['unconfirmed']} unconfirmed",
         "",
+        "Notices:",
     ]
+    for notice in report.get("notices", ()):
+        lines.append(f"  - {notice}")
+    lines.append("")
+
     if not report["findings"] and not report["unconfirmed"]:
         lines.append("No confirmed privilege-escalation paths found.")
-        return "\n".join(lines) + "\n"
+        return "\n".join(lines).rstrip() + "\n"
 
     for finding in report["findings"]:
         lines.append(f"[{finding['id']}] {finding['severity'].upper()}  {finding['rule']}")
@@ -125,6 +141,80 @@ def render_text(report: dict[str, Any]) -> str:
             lines.extend(_format_step(number, step))
         lines.append("  note: at least one step could not be confirmed; review the conditions manually.")
         lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _md_code(value: str) -> str:
+    if "`" not in value:
+        return f"`{value}`"
+    return f"`` {value} ``"
+
+
+def _markdown_steps(steps: Sequence[dict[str, Any]]) -> list[str]:
+    lines: list[str] = []
+    for number, step in enumerate(steps, start=1):
+        lines.append(
+            f"{number}. **{_md_code(step['action'])}** on {_md_code(step['resource'])} — **{step['decision']}**"
+        )
+        if step["description"]:
+            lines.append(f"    - what: {step['description']}")
+        for evidence in step["evidence"]:
+            sid = f", sid={evidence['sid']}" if evidence["sid"] else ""
+            detail = f" — {evidence['detail']}" if evidence["detail"] else ""
+            lines.append(
+                f"    - evidence: {_md_code(evidence['policy'])} ({evidence['effect']}{sid}){detail}"
+            )
+        if not step["evidence"]:
+            lines.append(f"    - reason: {step['reason']}")
+    return lines
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    summary = report["summary"]
+    lines = [
+        f"# iam-pe report: {report['scenario']}",
+        "",
+        f"- **Confirmed findings:** {summary['findings']}",
+        f"- **Unconfirmed paths:** {summary['unconfirmed']}",
+        "",
+        "## Notices",
+        "",
+    ]
+    for notice in report.get("notices", ()):
+        lines.append(f"- {notice}")
+    lines.extend(["", "## Findings", ""])
+    if not report["findings"]:
+        lines.append("No confirmed privilege-escalation paths found.")
+    else:
+        for finding in report["findings"]:
+            lines.append(
+                f"### [{finding['id']}] {finding['severity'].upper()} — {finding['rule']}"
+            )
+            lines.append("")
+            lines.append(f"**{_md_code(finding['source'])} → {_md_code(finding['target'])}**")
+            lines.append("")
+            if len(finding["path"]) > 2:
+                rendered_path = " → ".join(_md_code(node) for node in finding["path"])
+                lines.append(f"- **Path:** {rendered_path}")
+            lines.append(f"- **Remediation:** {finding['remediation']}")
+            lines.extend(["", "#### Steps", ""])
+            lines.extend(_markdown_steps(finding["steps"]))
+            lines.append("")
+
+    if report["unconfirmed"]:
+        lines.extend(["", "## Unconfirmed paths", ""])
+        for item in report["unconfirmed"]:
+            lines.append(f"### [{item['id']}] UNCONFIRMED — {item['rule']}")
+            lines.append("")
+            lines.append(f"**{_md_code(item['source'])} → {_md_code(item['target'])}**")
+            lines.extend(["", "#### Steps", ""])
+            lines.extend(_markdown_steps(item["steps"]))
+            lines.append("")
+            lines.append(
+                "- **Note:** at least one step could not be confirmed; review the conditions manually."
+            )
+            lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
 

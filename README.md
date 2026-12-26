@@ -54,9 +54,16 @@ python -m pytest
 ```bash
 python -m iam_pe analyze snapshot.json
 python -m iam_pe analyze snapshot.json --format json      # machine-readable report
+python -m iam_pe analyze snapshot.json --format markdown  # report for docs/PRs
 python -m iam_pe analyze snapshot.json --format mermaid   # flowchart for docs
 python -m iam_pe analyze snapshot.json --fail-on-finding  # exit 2 on confirmed findings
 ```
+
+Every `analyze` report in text, JSON, and Markdown includes a top-level
+`notices` list: SCPs, session policies, and resource-based policies beyond
+trust-policy handling are not evaluated, permission boundaries are only
+partially evaluated, and confirmed paths may still be blocked by unseen
+controls.
 
 Resolve condition keys with a repeatable `--context KEY=VALUE` or a JSON
 `--context-file` (`--context` overrides the file). Missing keys stay `UNKNOWN`
@@ -114,6 +121,13 @@ python -m iam_pe list-rules
 ```
 Scenario: 001-passrole-lambda-admin
 Findings: 1 confirmed, 0 unconfirmed
+
+Notices:
+  - Service control policies (SCPs) are not evaluated; organization-level policies may block or alter the modeled permissions.
+  - Session policies are not evaluated; permissions of assumed-role sessions may be narrower than the modeled principal policies.
+  - Resource-based policies are not evaluated except the existing trust-policy handling for sts:AssumeRole; resource policies may allow or block access outside this model.
+  - Permission boundaries are only partially evaluated: the evaluator models boundary allow/deny filtering for modeled identity-policy requests, but not every AWS boundary interaction with other controls.
+  - Confirmed paths may still be blocked by unseen controls that iam-pe does not evaluate, including SCPs, session policies, non-trust resource-based policies, and incomplete permission-boundary interactions.
 
 [F-001] HIGH  PE-PASSROLE-LAMBDA
   user:alice -> role:lambda-admin

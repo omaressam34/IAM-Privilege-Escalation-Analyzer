@@ -12,7 +12,7 @@ from .analyzer import analyze_account
 from .aws_import import AuthorizationDetailsError, convert_authorization_details
 from .context import ContextError, build_context
 from .loader import SnapshotError, load_snapshot
-from .report import render_json, render_mermaid, render_text
+from .report import render_json, render_markdown, render_mermaid, render_text
 from .rules import RULES
 from .sanitize import SanitizeError, sanitize_document
 from .trust import analyze_trust, render_trust_json, render_trust_text
@@ -27,7 +27,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     analyze = subparsers.add_parser("analyze", help="analyze an offline account snapshot")
     analyze.add_argument("scenario", help="path to a snapshot JSON file (schema iam-pe.snapshot/v1)")
-    analyze.add_argument("--format", choices=("text", "json", "mermaid"), default="text")
+    analyze.add_argument(
+        "--format", choices=("text", "json", "mermaid", "markdown"), default="text"
+    )
     analyze.add_argument("--max-paths", type=int, default=50)
     analyze.add_argument(
         "--context",
@@ -108,7 +110,12 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         return 1
 
     report = analyze_account(account, max_paths=args.max_paths, context=context or None)
-    renderers = {"text": render_text, "json": render_json, "mermaid": render_mermaid}
+    renderers = {
+        "text": render_text,
+        "json": render_json,
+        "mermaid": render_mermaid,
+        "markdown": render_markdown,
+    }
     sys.stdout.write(renderers[args.format](report))
 
     if args.fail_on_finding and report["summary"]["findings"] > 0:

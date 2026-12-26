@@ -34,6 +34,7 @@ Other commands:
 ```bash
 python -m iam_pe list-rules
 python -m iam_pe analyze <snapshot.json> --format json      # machine-readable report
+python -m iam_pe analyze <snapshot.json> --format markdown  # report for docs/PRs
 python -m iam_pe analyze <snapshot.json> --format mermaid   # flowchart for docs
 python -m iam_pe analyze <snapshot.json> --fail-on-finding  # exit code 2 on confirmed findings
 python -m iam_pe analyze <snapshot.json> --context aws:MultiFactorAuthPresent=true
@@ -62,6 +63,13 @@ object only when a non-empty context was supplied.
 ```
 Scenario: 001-passrole-lambda-admin
 Findings: 1 confirmed, 0 unconfirmed
+
+Notices:
+  - Service control policies (SCPs) are not evaluated; organization-level policies may block or alter the modeled permissions.
+  - Session policies are not evaluated; permissions of assumed-role sessions may be narrower than the modeled principal policies.
+  - Resource-based policies are not evaluated except the existing trust-policy handling for sts:AssumeRole; resource policies may allow or block access outside this model.
+  - Permission boundaries are only partially evaluated: the evaluator models boundary allow/deny filtering for modeled identity-policy requests, but not every AWS boundary interaction with other controls.
+  - Confirmed paths may still be blocked by unseen controls that iam-pe does not evaluate, including SCPs, session policies, non-trust resource-based policies, and incomplete permission-boundary interactions.
 
 [F-001] HIGH  PE-PASSROLE-LAMBDA
   user:alice -> role:lambda-admin
@@ -287,7 +295,11 @@ Findings: 1 confirmed, 0 unconfirmed
 4. **Graph search** (BFS) finds single- and multi-hop paths from non-privileged
    principals to privileged targets (or to `admin-equivalent`); cycles are
    excluded.
-5. **Report** as text, JSON (`iam-pe.report/v1`) or Mermaid.
+5. **Report** as text, JSON (`iam-pe.report/v1`), Markdown or Mermaid. Every
+   text, JSON, and Markdown report includes a notices block stating that SCPs,
+   session policies, resource-based policies beyond trust-policy handling, and
+   parts of permission-boundary semantics are not evaluated, and that confirmed
+   paths may still be blocked by unseen controls.
 
 **Definition used in this slice — "admin-equivalent":** a principal whose
 effective identity policies (including any permission boundary) allow `*` on
