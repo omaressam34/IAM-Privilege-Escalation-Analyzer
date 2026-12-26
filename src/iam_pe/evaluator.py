@@ -24,13 +24,19 @@ class Effect(str, Enum):
 
 @dataclass(frozen=True)
 class Evidence:
-    """Why a statement was (or might have been) matched."""
+    """Why a statement was (or might have been) matched.
+
+    ``element`` carries the matched trust-policy element (for example
+    ``Service=lambda.amazonaws.com``) when the evidence comes from a trust
+    policy; it is empty for identity and boundary statements.
+    """
 
     policy: str
     effect: str  # "Allow" | "Deny"
     sid: str | None = None
     statement_index: int | None = None
     detail: str = ""
+    element: str = ""
 
 
 @dataclass(frozen=True)
@@ -38,6 +44,9 @@ class Decision:
     effect: Effect
     reason: str
     evidence: tuple[Evidence, ...] = ()
+    # Boundary allows are kept separately so existing evidence output stays
+    # unchanged while chokepoint analysis can still expose boundary enablers.
+    boundary_evidence: tuple[Evidence, ...] = ()
 
     @property
     def allowed(self) -> bool:
@@ -156,6 +165,8 @@ def evaluate(
                 )
             return Decision(Effect.DENY, "not allowed by permission boundary")
 
+    boundary_allows = tuple(boundary_result.allows) if boundary_result else ()
+
     if identity_result.allows:
         unknowns = tuple(identity_result.unknowns) + tuple(boundary_result.unknowns if boundary_result else ())
         if unknowns:
@@ -163,14 +174,21 @@ def evaluate(
                 Effect.UNKNOWN,
                 "allow matched but a condition could not be evaluated",
                 tuple(identity_result.allows) + unknowns,
+                boundary_allows,
             )
-        return Decision(Effect.ALLOW, "allowed", tuple(identity_result.allows))
+        return Decision(
+            Effect.ALLOW,
+            "allowed",
+            tuple(identity_result.allows),
+            boundary_allows,
+        )
 
     if identity_result.unknowns:
         return Decision(
             Effect.UNKNOWN,
             "outcome depends on a condition that could not be evaluated",
             tuple(identity_result.unknowns),
+            boundary_allows,
         )
 
     return Decision(Effect.DENY, "no matching allow statement (implicit deny)")
@@ -216,6 +234,19 @@ def _principal_matches_caller(
     return False
 
 
+def _format_trust_principal(principal: dict[str, tuple[str, ...]] | None) -> str:
+    if not principal:
+        return ""
+    parts: list[str] = []
+    for kind in sorted(principal):
+        entries = principal[kind]
+        if kind == "*":
+            parts.append("*")
+        else:
+            parts.append(f"{kind}=" + ",".join(entries))
+    return "; ".join(parts)
+
+
 def _eval_trust(
     role: Principal,
     principal_matcher: Callable[[dict[str, tuple[str, ...]] | None], bool],
@@ -242,11 +273,13 @@ def _eval_trust(
                     sid=statement.sid,
                     statement_index=index,
                     detail="NotPrincipal is not supported",
+                    element="NotPrincipal=" + _format_trust_principal(statement.not_principal),
                 )
             )
             continue
         if not principal_matcher(statement.principal):
             continue
+        element = _format_trust_principal(statement.principal)
         outcome = evaluate_condition(statement.condition, context)
         if outcome.truth is Truth.TRUE:
             evidence = Evidence(
@@ -254,6 +287,7 @@ def _eval_trust(
                 effect=statement.effect,
                 sid=statement.sid,
                 statement_index=index,
+                element=element,
             )
             (denies if statement.effect == "Deny" else allows).append(evidence)
         elif outcome.truth is Truth.UNKNOWN:
@@ -264,6 +298,7 @@ def _eval_trust(
                     sid=statement.sid,
                     statement_index=index,
                     detail=outcome.summary,
+                    element=element,
                 )
             )
 

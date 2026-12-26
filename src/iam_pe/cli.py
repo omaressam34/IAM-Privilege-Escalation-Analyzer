@@ -59,6 +59,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="exit with code 2 when confirmed findings exist",
     )
+    analyze.add_argument(
+        "--chokepoints",
+        action="store_true",
+        help=(
+            "add a ranked list of enablers (policy/trust statements and boundaries) "
+            "whose removal would hit every reported path"
+        ),
+    )
+    analyze.add_argument(
+        "--include-unconfirmed",
+        action="store_true",
+        help=(
+            "include unconfirmed paths in chokepoint analysis (only meaningful "
+            "with --chokepoints)"
+        ),
+    )
 
     trust = subparsers.add_parser(
         "trust", help="classify role trust policies by external exposure"
@@ -160,7 +176,13 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    report = analyze_account(account, max_paths=args.max_paths, context=context or None)
+    report = analyze_account(
+        account,
+        max_paths=args.max_paths,
+        context=context or None,
+        chokepoints=args.chokepoints,
+        include_unconfirmed=args.include_unconfirmed,
+    )
     renderers = {
         "text": render_text,
         "json": render_json,

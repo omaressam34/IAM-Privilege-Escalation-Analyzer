@@ -60,6 +60,75 @@ def stable_finding_id(
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
+def _classify_enabler(policy: str) -> tuple[str, bool]:
+    """Return ``(type, synthetic)`` for an evidence policy name.
+
+    Synthetic post-change documents are created inside rule probes (for example
+    ``attached:AdministratorAccess``) rather than existing in the snapshot. They
+    are exposed for transparency but excluded from chokepoint candidates.
+    """
+
+    if policy.startswith("trust:"):
+        return "trust_statement", False
+    if policy.startswith("boundary:"):
+        return "boundary", policy == "boundary:permissive"
+    synthetic = (
+        policy.startswith("attached:")
+        or policy.endswith(" (new default version)")
+        or policy == "inline:AdministratorAccess"
+    )
+    return "policy_statement", synthetic
+
+
+def _enabler_from_evidence(step: Step, evidence: Any) -> dict[str, Any]:
+    kind, synthetic = _classify_enabler(evidence.policy)
+    index = evidence.statement_index
+    if index is not None:
+        index_part = f"statement[{index}]"
+    elif evidence.sid:
+        index_part = f"sid:{evidence.sid}"
+    else:
+        index_part = "unknown"
+    enabler: dict[str, Any] = {
+        "id": f"{kind}:{evidence.policy}#{index_part}",
+        "type": kind,
+        "policy": evidence.policy,
+        "effect": evidence.effect,
+        "sid": evidence.sid,
+        "statement_index": evidence.statement_index,
+        "action": step.action,
+        "resource": step.resource,
+        "detail": evidence.detail,
+        "synthetic": synthetic,
+    }
+    if kind == "trust_statement":
+        enabler["trust_element"] = evidence.element
+    return enabler
+
+
+def enablers_for_step(step: Step) -> list[dict[str, Any]]:
+    """Return additive machine-readable enablers for one finding step.
+
+    ``step.decision.evidence`` keeps its existing shape; boundary allows are
+    included from ``decision.boundary_evidence`` and synthetic post-state
+    evidence is marked ``synthetic: true``.
+    """
+
+    enablers: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    evidence_entries = (
+        *step.decision.evidence,
+        *step.decision.boundary_evidence,
+    )
+    for evidence in evidence_entries:
+        enabler = _enabler_from_evidence(step, evidence)
+        if enabler["id"] in seen:
+            continue
+        seen.add(enabler["id"])
+        enablers.append(enabler)
+    return enablers
+
+
 def _step_to_dict(step: Step) -> dict[str, Any]:
     return {
         "action": step.action,
@@ -77,6 +146,7 @@ def _step_to_dict(step: Step) -> dict[str, Any]:
             }
             for evidence in step.decision.evidence
         ],
+        "enablers": enablers_for_step(step),
     }
 
 
@@ -152,6 +222,56 @@ def _format_step(number: int, step: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _format_chokepoints_text(report: dict[str, Any]) -> list[str]:
+    lines = [
+        "Chokepoints (candidates to review; removing an enabler may break legitimate use):"
+    ]
+    summary = report.get("chokepoint_summary", {})
+    if summary:
+        lines.append(
+            "  method: {}  candidates: {}  paths: {}  selected: {}".format(
+                summary.get("method", "exact"),
+                summary.get("candidate_count", 0),
+                summary.get("total_paths", 0),
+                summary.get("selected_count", len(report.get("chokepoints", ()))),
+            )
+        )
+    caveat = summary.get("caveat") or (
+        "These entries are candidates to review, not automatic removal recommendations: "
+        "removing or restricting an enabler may break legitimate use or other workloads."
+    )
+    lines.append(f"  caveat: {caveat}")
+
+    entries = report.get("chokepoints", [])
+    if not entries:
+        lines.append("  (none)")
+        return lines
+    for entry in entries:
+        closes = entry.get(
+            "closes_text",
+            f"closes {entry.get('closes', 0)} of {entry.get('total_paths', 0)} paths",
+        )
+        lines.append(f"  {entry.get('rank', '?')}. {closes}  [{entry.get('type', '')}]")
+        lines.append(
+            "     enabler: policy={} sid={} statement_index={} action={} resource={}".format(
+                entry.get("policy"),
+                entry.get("sid"),
+                entry.get("statement_index"),
+                entry.get("action"),
+                entry.get("resource"),
+            )
+        )
+        if entry.get("trust_element"):
+            lines.append(f"     trust_element: {entry['trust_element']}")
+        path_ids = ", ".join(entry.get("path_ids", ()) or ()) or "(none)"
+        lines.append(f"     path_ids: {path_ids}")
+        if entry.get("finding_ids"):
+            lines.append(f"     finding_ids: {', '.join(entry['finding_ids'])}")
+        if entry.get("alternative_mitigation"):
+            lines.append(f"     alternative_mitigation: {entry['alternative_mitigation']}")
+    return lines
+
+
 def render_text(report: dict[str, Any]) -> str:
     summary = report["summary"]
     lines = [
@@ -166,25 +286,28 @@ def render_text(report: dict[str, Any]) -> str:
 
     if not report["findings"] and not report["unconfirmed"]:
         lines.append("No confirmed privilege-escalation paths found.")
-        return "\n".join(lines).rstrip() + "\n"
-
-    for finding in report["findings"]:
-        lines.append(f"[{finding['id']}] {finding['severity'].upper()}  {finding['rule']}")
-        lines.append(f"  {finding['source']} -> {finding['target']}")
-        if len(finding["path"]) > 2:
-            lines.append(f"  path: {' -> '.join(finding['path'])}")
-        for number, step in enumerate(finding["steps"], start=1):
-            lines.extend(_format_step(number, step))
-        lines.append(f"  remediation: {finding['remediation']}")
         lines.append("")
+    else:
+        for finding in report["findings"]:
+            lines.append(f"[{finding['id']}] {finding['severity'].upper()}  {finding['rule']}")
+            lines.append(f"  {finding['source']} -> {finding['target']}")
+            if len(finding["path"]) > 2:
+                lines.append(f"  path: {' -> '.join(finding['path'])}")
+            for number, step in enumerate(finding["steps"], start=1):
+                lines.extend(_format_step(number, step))
+            lines.append(f"  remediation: {finding['remediation']}")
+            lines.append("")
 
-    for item in report["unconfirmed"]:
-        lines.append(f"[{item['id']}] UNCONFIRMED  {item['rule']}")
-        lines.append(f"  {item['source']} -> {item['target']}")
-        for number, step in enumerate(item["steps"], start=1):
-            lines.extend(_format_step(number, step))
-        lines.append("  note: at least one step could not be confirmed; review the conditions manually.")
-        lines.append("")
+        for item in report["unconfirmed"]:
+            lines.append(f"[{item['id']}] UNCONFIRMED  {item['rule']}")
+            lines.append(f"  {item['source']} -> {item['target']}")
+            for number, step in enumerate(item["steps"], start=1):
+                lines.extend(_format_step(number, step))
+            lines.append("  note: at least one step could not be confirmed; review the conditions manually.")
+            lines.append("")
+
+    if "chokepoints" in report:
+        lines.extend(_format_chokepoints_text(report))
 
     return "\n".join(lines).rstrip() + "\n"
 
@@ -211,6 +334,68 @@ def _markdown_steps(steps: Sequence[dict[str, Any]]) -> list[str]:
             )
         if not step["evidence"]:
             lines.append(f"    - reason: {step['reason']}")
+    return lines
+
+
+def _render_chokepoints_markdown(report: dict[str, Any]) -> list[str]:
+    summary = report.get("chokepoint_summary", {})
+    caveat = summary.get("caveat") or (
+        "These entries are candidates to review, not automatic removal recommendations: "
+        "removing or restricting an enabler may break legitimate use or other workloads."
+    )
+    lines = [
+        "## Chokepoints",
+        "",
+        f"> {caveat}",
+        "",
+    ]
+    if summary:
+        lines.append(
+            "- **Method:** {} ({} candidate enablers, {} paths, {} selected)".format(
+                summary.get("method", "exact"),
+                summary.get("candidate_count", 0),
+                summary.get("total_paths", 0),
+                summary.get("selected_count", len(report.get("chokepoints", ()))),
+            )
+        )
+        lines.append("")
+    entries = report.get("chokepoints", [])
+    if not entries:
+        lines.append("_None._")
+        return lines
+    for entry in entries:
+        closes = entry.get(
+            "closes_text",
+            f"closes {entry.get('closes', 0)} of {entry.get('total_paths', 0)} paths",
+        )
+        lines.append(f"{entry.get('rank', '?')}. **{closes}** — **{entry.get('type', '')}**")
+        lines.append("")
+        lines.append(
+            "    - **Enabler:** policy {}, sid {}, statement_index {}, action {}, resource {}".format(
+                _md_code(str(entry.get("policy"))),
+                _md_code(str(entry.get("sid"))),
+                _md_code(str(entry.get("statement_index"))),
+                _md_code(str(entry.get("action"))),
+                _md_code(str(entry.get("resource"))),
+            )
+        )
+        if entry.get("trust_element"):
+            lines.append(f"    - **Trust element:** {_md_code(str(entry['trust_element']))}")
+        if entry.get("path_ids"):
+            lines.append(
+                "    - **Path IDs:** "
+                + ", ".join(_md_code(path_id) for path_id in entry["path_ids"])
+            )
+        if entry.get("finding_ids"):
+            lines.append(
+                "    - **Finding IDs:** "
+                + ", ".join(_md_code(identifier) for identifier in entry["finding_ids"])
+            )
+        if entry.get("alternative_mitigation"):
+            lines.append(
+                f"    - **Alternative mitigation:** {entry['alternative_mitigation']}"
+            )
+        lines.append("")
     return lines
 
 
@@ -259,6 +444,10 @@ def render_markdown(report: dict[str, Any]) -> str:
                 "- **Note:** at least one step could not be confirmed; review the conditions manually."
             )
             lines.append("")
+
+    if "chokepoints" in report:
+        lines.append("")
+        lines.extend(_render_chokepoints_markdown(report))
 
     return "\n".join(lines).rstrip() + "\n"
 

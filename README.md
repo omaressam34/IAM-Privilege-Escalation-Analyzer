@@ -26,8 +26,8 @@ API calls, no exploitation.
 - **More than path finding.** Includes condition-context evaluation, per-role
   trust-exposure analysis, deterministic snapshot/export sanitization, an
   offline AWS export importer with paginated-export support, stable-ID
-  snapshot diffing, text/JSON/Markdown/Mermaid output, and CI-friendly exit
-  codes.
+  snapshot diffing, chokepoint analysis, text/JSON/Markdown/Mermaid output,
+  and CI-friendly exit codes.
 - **Validated and transparent.** A frozen 148-scenario corpus and 566 tests
   back the implementation; an offline benchmark against Cloudsplaining and
   PMapper is published scenario by scenario.
@@ -58,9 +58,24 @@ python -m iam_pe analyze snapshot.json --format json      # machine-readable rep
 python -m iam_pe analyze snapshot.json --format markdown  # report for docs/PRs
 python -m iam_pe analyze snapshot.json --format mermaid   # flowchart for docs
 python -m iam_pe analyze snapshot.json --fail-on-finding  # exit 2 on confirmed findings
+python -m iam_pe analyze snapshot.json --chokepoints      # ranked enabler cut set
+python -m iam_pe analyze snapshot.json --chokepoints --include-unconfirmed
 python -m iam_pe diff before.json after.json --format markdown  # compare findings
 python -m iam_pe diff before.json after.json --fail-on-new      # exit 2 on new confirmed path
 ```
+
+Every finding step also has an additive machine-readable `enablers` list
+(policy statement, trust statement, or permission-boundary allow, with exact
+policy/Sid/index and trust element where applicable). `--chokepoints` adds a
+ranked `chokepoints` section with a deterministic hitting set over those
+enablers: exact minimum for up to 20 candidate enablers, deterministic greedy
+approximation above that. Entries report `"closes N of M paths"`, stable path
+IDs, the exact enabler, and an alternative mitigation when one applies. They
+are candidates to review, not automatic removal recommendations: removing an
+enabler may break legitimate use. Confirmed paths are used by default;
+`--include-unconfirmed` extends the analysis to unconfirmed paths. See
+[docs/guide.md](docs/guide.md#chokepoint-analysis---chokepoints) for details and
+limitations.
 
 Every finding and unconfirmed item has a deterministic `stable_id` derived from
 its rule, source, target, and ordered action/resource steps (decisions and

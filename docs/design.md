@@ -1092,7 +1092,19 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
           "decision": "ALLOW",
           "reason": "allowed",
           "description": "Pass role:lambda-admin to a new Lambda function",
-          "evidence": [{"policy": "inline:user:alice:dev-policy", "effect": "Allow", "sid": "PassAdminRole", "statement_index": 0, "detail": ""}]
+          "evidence": [{"policy": "inline:user:alice:dev-policy", "effect": "Allow", "sid": "PassAdminRole", "statement_index": 0, "detail": ""}],
+          "enablers": [{
+            "id": "policy_statement:inline:user:alice:dev-policy#statement[0]",
+            "type": "policy_statement",
+            "policy": "inline:user:alice:dev-policy",
+            "effect": "Allow",
+            "sid": "PassAdminRole",
+            "statement_index": 0,
+            "action": "iam:PassRole",
+            "resource": "arn:aws:iam::111122223333:role/lambda-admin",
+            "detail": "",
+            "synthetic": false
+          }]
         }
       ],
       "remediation": "..."
@@ -1104,6 +1116,9 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
   "summary": {"findings": 1, "unconfirmed": 0}
 }
 ```
+
+When `--chokepoints` is supplied, the report also contains `chokepoints` (a
+ranked list) and `chokepoint_summary`; both fields are omitted otherwise.
 
 - `target` is the target principal ID (`user:...` / `role:...`) or the virtual
   node `admin-equivalent` for self-escalation findings; `path` lists the node
@@ -1118,6 +1133,16 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
   descriptions, and index-based `id` values are excluded, so an unconfirmed
   path that becomes confirmed keeps the same stable ID. Existing `id` values
   (`F-001`, `U-001`) remain unchanged.
+- `enablers` — additive list on every finding/unconfirmed step identifying the
+  policy statement, trust statement, or permission-boundary allow behind the
+  step. Each item has `id`, `type` (`policy_statement`, `trust_statement`, or
+  `boundary`), `policy`, `effect`, `sid`, `statement_index`, `action`,
+  `resource`, `detail`, and `synthetic`; trust entries add `trust_element`.
+  Existing `evidence` objects are unchanged. Boundary allows are carried on
+  `Decision.boundary_evidence` and appear only in `enablers`; synthetic
+  post-state evidence from rule probes is marked `synthetic: true`.
+- `chokepoints` / `chokepoint_summary` — optional fields present only with
+  `--chokepoints`; see the Chokepoint analysis section.
 - `notices` — top-level list of strings always present in every `analyze`
   report. It states that SCPs are not evaluated, session policies are not
   evaluated, resource-based policies are not evaluated except the existing
@@ -1126,15 +1151,62 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
   identity-policy requests), and confirmed paths may still be blocked by unseen
   controls. The same list is rendered by the text, JSON, and Markdown outputs.
 - `text` — human-readable (default); prints the notices before findings or the
-  no-findings message.
+  no-findings message and renders Chokepoints when requested.
 - `json` — machine-readable, used by tests and the benchmark harness.
 - `markdown` — Markdown report with summary, notices, findings, steps,
-  evidence, remediation, and an unconfirmed section when present.
+  evidence, remediation, an unconfirmed section when present, and a Chokepoints
+  section when requested.
 - `mermaid` — `flowchart LR` of findings (confirmed edges solid, unconfirmed
   dashed). Mermaid is a graph view only; use text, JSON, or Markdown for the
-  notices.
+  notices and chokepoints.
 - `--fail-on-finding` exits with code 2 when `summary.findings > 0` (useful in
   CI). Invalid input (including malformed context arguments) exits with code 1.
+
+## Chokepoint analysis (`--chokepoints`)
+
+```bash
+python -m iam_pe analyze <snapshot.json> --chokepoints
+python -m iam_pe analyze <snapshot.json> --chokepoints --include-unconfirmed
+```
+
+`iam_pe.chokepoints.build_chokepoints(report, include_unconfirmed=...)`
+reduces the reported paths to a deterministic hitting-set problem over the
+step enablers. By default only confirmed findings are considered;
+`--include-unconfirmed` adds unconfirmed paths to the same input. Each path is
+represented by the sorted IDs of its actionable enablers. Synthetic enablers
+(post-state probe documents) are excluded; if a path has no non-synthetic
+allow enabler it falls back to remaining non-synthetic enablers and finally to
+all available enablers.
+
+Let the candidate count be the number of unique actionable enablers across the
+selected paths. If the candidate count is 20 or fewer, the exact minimum
+hitting set is found by branching on the uncovered path with the fewest
+candidate enablers and breaking ties by lexicographic sorted tuple of enabler
+IDs. If the candidate count is greater than 20, a greedy approximation selects
+the enabler covering the most still-uncovered paths at each iteration, breaking
+ties by lexicographically smallest enabler ID. The chosen method (`exact` or
+`greedy`) is recorded in `chokepoint_summary.method` and on each entry.
+
+Selected enablers are ranked by number of paths closed (descending) and then by
+enabler ID, and each entry contains `rank`, `enabler_id`, an `enabler`
+descriptor, the exact enabler fields (`type`, `policy`, `sid`,
+`statement_index`, `action`, `resource`, `trust_element`, `effect`, `detail`,
+`synthetic`, plus `actions`, `resources`, and trust-element lists), `closes`,
+`total_paths`, `closes_text` (`"closes N of M paths"`), stable `path_ids` and
+index `finding_ids`, an `alternative_mitigation` derived from the closing
+rules' remediation guidance when available (otherwise `null`), `method`, and
+the review caveat. `chokepoint_summary` contains `method`, `candidate_count`,
+`total_paths`, `confirmed_paths`, `unconfirmed_paths`, `selected_count`,
+`covered_paths`, `include_unconfirmed`, and `caveat`.
+
+Every entry and the summary state that selected enablers are candidates to
+review because removing or restricting them may break legitimate use or other
+workloads. The model is deliberately approximate: hitting a path means the
+selected enabler occurs in at least one of its steps, so a step supported by
+multiple independent allow statements may survive removal of just one; the
+analysis covers the reported paths (bounded by `--max-paths`) and should be
+reviewed against full statement evidence, conditions, resource scope, and
+dependents before any change.
 
 ## Diff (`diff`)
 

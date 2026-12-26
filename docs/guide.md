@@ -10,6 +10,7 @@ layout. For the project overview and quick start, see the [README](../README.md)
 - [Quick start](#quick-start)
 - [Example](#example)
 - [How it works](#how-it-works)
+- [Chokepoint analysis](#chokepoint-analysis---chokepoints)
 - [Importing an AWS export](#importing-an-aws-export-import--convert)
 - [Sanitizing snapshots and exports](#sanitizing-snapshots-and-exports-sanitize)
 - [Comparing snapshots and exports](#comparing-snapshots-and-exports-diff)
@@ -40,6 +41,8 @@ python -m iam_pe analyze <snapshot.json> --format mermaid   # flowchart for docs
 python -m iam_pe analyze <snapshot.json> --fail-on-finding  # exit code 2 on confirmed findings
 python -m iam_pe analyze <snapshot.json> --context aws:MultiFactorAuthPresent=true
 python -m iam_pe analyze <snapshot.json> --context-file context.json
+python -m iam_pe analyze <snapshot.json> --chokepoints      # ranked enabler cut set
+python -m iam_pe analyze <snapshot.json> --chokepoints --include-unconfirmed
 
 python -m iam_pe trust <snapshot.json>                      # trust / external-exposure report
 python -m iam_pe trust <snapshot.json> --format json        # iam-pe.trust.report/v1
@@ -321,6 +324,70 @@ context key yields `UNKNOWN` (so conditional chains remain `unconfirmed`);
 `ForAllValues:` with a known-absent key is vacuously true in a complete
 context, and `Null` checks presence. Unsupported operators or unparseable
 numeric/date/IP values yield `UNKNOWN`.
+
+## Chokepoint analysis (`--chokepoints`)
+
+```bash
+python -m iam_pe analyze snapshot.json --chokepoints
+python -m iam_pe analyze snapshot.json --chokepoints --include-unconfirmed
+python -m iam_pe analyze snapshot.json --chokepoints --format json
+python -m iam_pe analyze snapshot.json --chokepoints --format markdown
+```
+
+Every finding and unconfirmed step in an `analyze` report exposes an additive
+machine-readable `enablers` list alongside the existing `evidence` list. An
+enabler identifies a policy statement, trust statement, or permission-boundary
+allow that makes the step possible:
+
+- `type`: `policy_statement`, `trust_statement`, or `boundary`;
+- `policy`, `effect`, `sid`, `statement_index`, `action`, and `resource` (the
+  concrete action/resource evaluated for that step);
+- `trust_element` for trust statements (for example
+  `Service=lambda.amazonaws.com` or `AWS=arn:aws:iam::...:user/carol`);
+- `synthetic: true` for modeled post-change evidence created inside rule probes
+  (such as `attached:AdministratorAccess` or `boundary:permissive`).
+
+Boundary allows are included in `enablers` only; the existing `evidence` list
+keeps its original shape. Synthetic post-change evidence is shown for
+transparency but is excluded from chokepoint candidates because removing a
+probe-only document is not an actionable snapshot change. Sources without any
+remaining non-synthetic enabler fall back to their available enablers.
+
+`--chokepoints` adds two optional top-level fields to the report:
+`chokepoints` (ranked list of selected enablers) and `chokepoint_summary`
+(method, candidate/path counts, caveat). This is a deterministic hitting-set
+problem over the enablers of the reported paths:
+
+- the candidate count is the number of unique actionable enablers across the
+  selected paths;
+- when the candidate count is 20 or fewer, the exact minimum hitting set is
+  found (with lexicographic tie-breaking);
+- above 20 candidates, a deterministic greedy approximation picks the enabler
+  covering the most still-uncovered paths at each step, breaking ties by
+  enabler ID.
+
+Each ranked entry includes `rank`, `closes`, `total_paths`, a
+`closes_text` phrase such as `"closes 3 of 3 paths"`, stable `path_ids`
+(plus report-index `finding_ids`), the exact enabler fields (`policy`, `sid`,
+`statement_index`, `action`, `resource`, and `trust_element` when applicable;
+also mirrored under `enabler`), `alternative_mitigation` derived from the
+closing rules' remediation guidance when available, and the method (`exact` or
+`greedy`). `chokepoint_summary` records the method, candidate count, total
+confirmed/unconfirmed paths, and the caveat.
+
+Confirmed findings are analyzed by default; `--include-unconfirmed` adds
+unconfirmed paths to the cut-set input. `chokepoints` is only present when
+`--chokepoints` is supplied. Text and Markdown outputs render a Chokepoints
+section; Mermaid remains a graph-only view.
+
+These entries are **candidates to review**, not automatic removal
+recommendations: removing or restricting an enabler may break legitimate use or
+other workloads. The model is statement-level and approximate: a path is
+considered hit when it contains a selected enabler, so a step supported by
+several independent allow statements may still work after only one is removed;
+review the full step evidence, resource scope, conditions, and dependents before
+editing. Chokepoint analysis covers the paths present in the report (bounded by
+`--max-paths`) and does not replace the general analysis notices.
 
 ## Importing an AWS export (`import` / `convert`)
 
