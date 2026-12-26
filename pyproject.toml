@@ -1,13 +1,29 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "iam-pe"
-version = "0.1.0"
-description = "Offline AWS IAM privilege-escalation path analyzer"
+version = "0.2.0"
+description = "Offline, read-only AWS IAM privilege-escalation path analyzer with evidence-backed findings"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
+keywords = ["aws", "iam", "security", "privilege-escalation", "offline", "cloud-security"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: System :: Systems Administration",
+]
 dependencies = []
 
 [project.optional-dependencies]
@@ -15,6 +31,13 @@ dev = ["pytest>=8.0"]
 
 [project.scripts]
 iam-pe = "iam_pe.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/omaressam34/IAM-Privilege-Escalation-Analyzer"
+Repository = "https://github.com/omaressam34/IAM-Privilege-Escalation-Analyzer.git"
+Issues = "https://github.com/omaressam34/IAM-Privilege-Escalation-Analyzer/issues"
+Documentation = "https://github.com/omaressam34/IAM-Privilege-Escalation-Analyzer/blob/main/docs/guide.md"
+Changelog = "https://github.com/omaressam34/IAM-Privilege-Escalation-Analyzer/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1065,7 +1065,7 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
 {
   "schema": "iam-pe.report/v1",
   "tool": "iam-pe",
-  "tool_version": "0.1.0",
+  "tool_version": "0.2.0",
   "scenario": "001-passrole-lambda-admin",
   "notices": [
     "Service control policies (SCPs) are not evaluated; ...",
@@ -1502,6 +1502,27 @@ examining Lambda triggers, literal `*` resource probes for EC2/Lambda creation,
 and empty-`InstanceProfileList` EC2 profile checks (scenario 146). IAM Access
 Analyzer is compared in the trust/external-access table only and was not run.
 There were no tool error verdicts in the final run.
+
+## Packaging and release readiness
+
+`pyproject.toml` defines the `iam-pe` distribution at version `0.2.0` (matching
+`iam_pe.__version__` and the report `tool_version`) with an MIT license, Python
+3.11+ requirement, no runtime dependencies, classifiers, project URLs, and the
+`iam-pe` console script mapped to `iam_pe.cli:main`. `LICENSE` carries the MIT
+text (Copyright 2026 Omar Esam). The package changelog is `CHANGELOG.md`; the
+frozen corpus/label changelog remains `corpus/CHANGELOG.md`.
+
+The tag-triggered workflow `.github/workflows/release.yml` (`v*` tags) builds an
+sdist and wheel, runs `twine check dist/*`, smoke-tests the installed wheel in
+a clean virtual environment (`iam-pe --help` and an `iam-pe analyze` on a
+corpus snapshot), and uploads the distributions as an artifact. It does **not**
+publish: the PyPA Trusted Publishing step is present only as a comment and the
+workflow permissions are read-only. Publishing later requires configuring
+Trusted Publishing on PyPI and enabling `id-token: write`. At packaging time
+`https://pypi.org/pypi/iam-pe/json` returned HTTP 404 (not registered); a 404 is
+not a reservation, and no upload was performed. Fallback distribution names if
+needed include `iam-privilege-escalation-analyzer` and `iampe` (also 404 at the
+same check).
 
 ## Roadmap
 

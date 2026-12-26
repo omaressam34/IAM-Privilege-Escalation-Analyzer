@@ -28,8 +28,14 @@ Requires Python 3.11+.
 ```bash
 python -m pip install -e .
 python -m iam_pe analyze corpus/001-passrole-lambda-admin/scenario.json
+iam-pe --help                                               # installed console script
 python -m pytest
 ```
+
+`iam-pe` and `python -m iam_pe` are equivalent entry points after an editable
+or wheel install. Version `0.2.0` is packaged with `pyproject.toml` and an MIT
+license; the tag-triggered release workflow builds and checks distributions
+only, and publishing is disabled.
 
 Other commands:
 
@@ -967,6 +973,7 @@ src/iam_pe/            package (runtime: standard library only)
   trust.py             trust / external-exposure classification and report
   sanitize.py          deterministic snapshot/export pseudonymization
   diff.py              stable-ID comparison of two snapshots/exports
+  chokepoints.py       step-enabler hitting set and chokepoint report section
   aws_import.py        offline AWS authorization-details export -> snapshot
   targets.py           admin-equivalent definition
   graph.py             edge types and BFS path search
@@ -978,7 +985,7 @@ src/iam_pe/            package (runtime: standard library only)
                        create_service_specific_credential.py,
                        set_default_policy_version.py, login_profile.py,
                        modify_boundary.py)
-  report.py            text / JSON / Mermaid renderers
+  report.py            text / JSON / Markdown / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface
 scripts/               large-snapshot generator and analyze measurement helper
@@ -986,5 +993,9 @@ corpus/                labeled offline scenarios (ground truth)
 benchmark/             offline benchmark harness, raw outputs and results
 docs/design.md         design, semantics, methodology, roadmap
 docs/validation.md     CloudGoat validation protocol, result tables, measured performance
-tests/                 unit, CLI and corpus tests
+pyproject.toml         package metadata (version, MIT license, console script, URLs)
+LICENSE                MIT license
+CHANGELOG.md           package changelog
+.github/workflows/     CI test workflow and build/check-only tag release workflow
+tests/                 unit, CLI, packaging and corpus tests
 ```

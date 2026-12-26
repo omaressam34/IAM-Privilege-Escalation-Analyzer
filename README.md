@@ -28,7 +28,7 @@ API calls, no exploitation.
   offline AWS export importer with paginated-export support, stable-ID
   snapshot diffing, chokepoint analysis, text/JSON/Markdown/Mermaid output,
   and CI-friendly exit codes.
-- **Validated and transparent.** A frozen 148-scenario corpus and 566 tests
+- **Validated and transparent.** A frozen 148-scenario corpus and 599 tests
   back the implementation; an offline benchmark against Cloudsplaining and
   PMapper is published scenario by scenario.
 
@@ -39,7 +39,13 @@ Requires Python 3.11+ (runtime uses the standard library only).
 ```bash
 python -m pip install -e .
 python -m iam_pe analyze corpus/001-passrole-lambda-admin/scenario.json
+iam-pe analyze corpus/001-passrole-lambda-admin/scenario.json   # installed console script
 ```
+
+`iam-pe` is packaged as version `0.2.0` under the MIT license; `iam-pe --help`
+shows the installed console entry point (equivalent to `python -m iam_pe`). The
+tag-triggered release workflow only builds and checks distributions; publishing
+to PyPI is disabled and has not been performed.
 
 Run the test suite:
 
@@ -187,8 +193,9 @@ Notices:
 - **Condition engine:** string, ARN, `Bool`, `Null`, numeric, date, and IP
   operators; `ForAnyValue:` / `ForAllValues:`; `...IfExists`; multi-valued
   context keys.
-- **Additional commands:** `trust` external-exposure classification and
-  `import` / `convert` for offline AWS authorization-details exports.
+- **Additional commands:** `trust` external-exposure classification,
+  `import` / `convert` for offline AWS authorization-details exports,
+  deterministic `sanitize`, stable-ID `diff`, and `--chokepoints` analysis.
 
 ## Benchmark
 
@@ -207,6 +214,7 @@ not run; no claim is made about its findings on the corpus.
 - [Validation protocol and measured performance](docs/validation.md)
 - [Benchmark results](benchmark/results.md) and [benchmark methodology](benchmark/README.md)
 - [Corpus index](corpus/INDEX.md) and [frozen-label changelog](corpus/CHANGELOG.md)
+- [Package changelog](CHANGELOG.md)
 - [Trust / external exposure reference](docs/design.md#trust--external-exposure-analysis-trust-command)
 
 ## Scope and limitations
@@ -216,6 +224,7 @@ not run; no claim is made about its findings on the corpus.
 - Sanitization is pseudonymization, not anonymization: it preserves structure and name lengths for semantic fidelity, and the optional mapping file can restore originals. Never commit the mapping file.
 - The condition engine supports the documented operator set; unsupported or unresolvable conditions remain `UNKNOWN`. `trust` classifies conditions structurally and does not use the CLI context.
 - Some rules model only admin-equivalent targets, wildcard resource probes, or synthetic post-states. See the [complete guide](docs/guide.md#limitations-of-the-current-slice) for per-rule limitations.
+- Chokepoint entries are ranked candidates to review, not automatic removal advice: the hitting-set model is statement-level and approximate (exact at 20 or fewer candidates, deterministic greedy above 20), and removing an enabler may break legitimate use.
 
 ## Responsible use
 
