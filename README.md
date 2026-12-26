@@ -1,34 +1,30 @@
 # IAM Privilege Escalation Analyzer (`iam-pe`)
 
-Offline, read-only Python tool that reads AWS IAM policies, roles and trust
-policies from a JSON snapshot and reports privilege-escalation paths to
-admin-equivalent permissions, with the evidence for every step.
+**Offline, read-only AWS IAM privilege-escalation analysis with evidence for every step.**
 
-> **Status: twenty rules + trust-exposure analysis + AWS export importer
-> implemented.**
-> PassRole chains: `PE-PASSROLE-LAMBDA` (`iam:PassRole` + Lambda),
-> `PE-PASSROLE-EC2` (`iam:PassRole` + EC2, with instance-profile checks),
-> `PE-PASSROLE-CLOUDFORMATION`, `PE-PASSROLE-GLUE`, `PE-PASSROLE-ECS`,
-> `PE-PASSROLE-SAGEMAKER` and `PE-PASSROLE-DATA-PIPELINE`.
-> Credential takeover: `PE-UPDATE-FUNCTION-CODE` (replace a Lambda function's
-> code and invoke it — or rely on an existing trigger — to run as its privileged
-> execution role), `PE-CREATE-ACCESS-KEY`, `PE-CREATE-SERVICE-CREDENTIAL`,
-> `PE-CREATE-LOGIN-PROFILE` and `PE-UPDATE-LOGIN-PROFILE`.
-> Policy/trust modification: `PE-ASSUME-ROLE` (identity allow + trust policy →
-> role, including multi-hop chains), `PE-CREATE-POLICY-VERSION`,
-> `PE-SET-DEFAULT-POLICY-VERSION`, `PE-ATTACH-POLICY`, `PE-PUT-POLICY`,
-> `PE-ADD-USER-TO-GROUP`, `PE-UPDATE-TRUST-POLICY` and
-> `PE-MODIFY-PERMISSIONS-BOUNDARY` (Put/Delete user/role permissions boundary).
-> Condition evaluation covers string, ARN, `Bool`, `Null`, numeric, date and IP
-> operators plus `ForAnyValue:` / `ForAllValues:` and `...IfExists` modifiers,
-> and the CLI accepts an optional condition-value context
-> (`--context` / `--context-file`). The `trust` command classifies per-role
-> external trust exposure. The `import` (alias `convert`) command converts an
-> offline `aws iam get-account-authorization-details` export into a snapshot.
-> An offline benchmark against Cloudsplaining and PMapper is implemented and
-> measured ([benchmark/results.md](benchmark/results.md)). See
-> [docs/design.md](docs/design.md) for the design, evaluation semantics and
-> known limitations.
+`iam-pe` reads IAM users, groups, roles, policies, and trust policies from a
+JSON snapshot — or imports an offline `aws iam get-account-authorization-details`
+export — and reports how a low-privileged identity could reach
+admin-equivalent permissions. It runs entirely locally: no AWS credentials, no
+API calls, no exploitation.
+
+- **20 escalation rules** covering `iam:PassRole` chains (Lambda, EC2,
+  CloudFormation, Glue, ECS, SageMaker, Data Pipeline), credential takeover,
+  trust and policy modification, group membership, and permissions boundaries.
+- **Evidence-backed findings:** every step cites the policy statement, trust
+  statement, or modeled post-state that supports it.
+- **Conservative three-valued logic:** `ALLOW` / `DENY` / `UNKNOWN`; only
+  confirmed paths are findings, while unresolved conditional chains remain
+  `unconfirmed`.
+- **Beyond path finding:** per-role trust-exposure analysis (`trust`),
+  JSON/Mermaid output, condition context support (`--context` /
+  `--context-file`), and CI-friendly exit codes.
+- **Validated against a frozen corpus:** 148 scenarios and 566 tests, with an
+  offline benchmark against Cloudsplaining and PMapper.
+
+For rule semantics, condition evaluation, and limitations, see
+[docs/design.md](docs/design.md). Measured results are in
+[benchmark/results.md](benchmark/results.md).
 
 ## Quick start
 
