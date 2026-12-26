@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from .analyzer import analyze_account
+from .aws_import import AuthorizationDetailsError, convert_authorization_details
+from .context import ContextError, build_context
 from .loader import SnapshotError, load_snapshot
 from .report import render_json, render_mermaid, render_text
 from .rules import RULES
@@ -25,6 +29,21 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--format", choices=("text", "json", "mermaid"), default="text")
     analyze.add_argument("--max-paths", type=int, default=50)
     analyze.add_argument(
+        "--context",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help=(
+            "condition key value for request context; repeat for multiple keys or "
+            "multi-valued keys"
+        ),
+    )
+    analyze.add_argument(
+        "--context-file",
+        metavar="PATH",
+        help="JSON object mapping condition keys to scalar values or arrays of values",
+    )
+    analyze.add_argument(
         "--fail-on-finding",
         action="store_true",
         help="exit with code 2 when confirmed findings exist",
@@ -41,18 +60,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit with code 2 when any role has external exposure (public, cross-account or guarded)",
     )
 
+    importer = subparsers.add_parser(
+        "import",
+        aliases=["convert"],
+        help="convert AWS get-account-authorization-details JSON into a snapshot",
+    )
+    importer.add_argument(
+        "export", help="path to the JSON output of aws iam get-account-authorization-details"
+    )
+    importer.add_argument(
+        "-o", "--output", metavar="PATH", help="write the snapshot to PATH (default: stdout)"
+    )
+    importer.add_argument("--name", help="snapshot name (default: input file stem)")
+    importer.add_argument("--account-id", help="12-digit AWS account ID (default: from ARNs)")
+    importer.add_argument(
+        "--region", default="us-east-1", help="region for region-scoped ARNs (default: us-east-1)"
+    )
+
     subparsers.add_parser("list-rules", help="list implemented escalation rules")
     return parser
 
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
     try:
+        context = build_context(args.context, args.context_file)
         account = load_snapshot(args.scenario)
-    except (OSError, SnapshotError) as exc:
+    except (OSError, SnapshotError, ContextError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    report = analyze_account(account, max_paths=args.max_paths)
+    report = analyze_account(account, max_paths=args.max_paths, context=context or None)
     renderers = {"text": render_text, "json": render_json, "mermaid": render_mermaid}
     sys.stdout.write(renderers[args.format](report))
 
@@ -77,6 +114,43 @@ def _cmd_trust(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_import(args: argparse.Namespace) -> int:
+    try:
+        data = json.loads(Path(args.export).read_text(encoding="utf-8"))
+    except OSError as exc:
+        print(f"error: {args.export}: {exc}", file=sys.stderr)
+        return 1
+    except json.JSONDecodeError as exc:
+        print(f"error: {args.export}: invalid JSON: {exc}", file=sys.stderr)
+        return 1
+
+    name = args.name or Path(args.export).stem
+    try:
+        snapshot, warnings = convert_authorization_details(
+            data,
+            name=name,
+            region=args.region,
+            account_id=args.account_id,
+        )
+    except AuthorizationDetailsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+
+    rendered = json.dumps(snapshot, indent=2) + "\n"
+    if args.output:
+        try:
+            Path(args.output).write_text(rendered, encoding="utf-8")
+        except OSError as exc:
+            print(f"error: {args.output}: {exc}", file=sys.stderr)
+            return 1
+    else:
+        sys.stdout.write(rendered)
+    return 0
+
+
 def _cmd_list_rules() -> int:
     for rule in RULES:
         print(f"{rule.id}  [{rule.severity}]  {rule.title}")
@@ -90,6 +164,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_analyze(args)
     if args.command == "trust":
         return _cmd_trust(args)
+    if args.command in ("import", "convert"):
+        return _cmd_import(args)
     if args.command == "list-rules":
         return _cmd_list_rules()
     parser.error(f"unknown command: {args.command}")

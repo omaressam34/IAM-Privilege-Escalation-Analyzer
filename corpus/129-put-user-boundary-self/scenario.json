@@ -1,0 +1,57 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "129-put-user-boundary-self",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "alice": {
+      "inline_policies": {
+        "modify": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "iam:PutUserPermissionsBoundary",
+              "Resource": "arn:aws:iam::111122223333:user/alice",
+              "Sid": "PutBoundary"
+            }
+          ]
+        },
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [],
+      "boundary": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "iam:PutUserPermissionsBoundary",
+            "Resource": "arn:aws:iam::111122223333:user/alice",
+            "Sid": "BoundaryAllowsPut"
+          },
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*",
+            "Sid": "BoundaryReads"
+          }
+        ]
+      }
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {},
+  "functions": {}
+}

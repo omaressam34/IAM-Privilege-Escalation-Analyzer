@@ -405,3 +405,126 @@ def test_role_caller_produces_edge():
     assert [(f["source"], f["target"], f["rule"]) for f in report["findings"]] == [
         ("role:ops-role", "role:lambda-admin", "PE-PASSROLE-EC2")
     ]
+
+
+def _ec2_chain_policy(*extra_actions):
+    statements = [
+        allow("iam:PassRole", ADMIN_ROLE_ARN, sid="PassRole"),
+        allow("ec2:RunInstances", "*", sid="RunInstances"),
+    ]
+    for action in extra_actions:
+        statements.append(allow(action, "*", sid=action))
+    return policy(*statements)
+
+
+def test_existing_instance_profile_requires_only_passrole_runinstances_and_trust():
+    acct = account(
+        snapshot(
+            users={"alice": user(inline={"p": _ec2_chain_policy()})},
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=EC2_TRUST)},
+            instance_profiles={"admin-profile": "lambda-admin"},
+        )
+    )
+    assert acct.instance_profiles_present is True
+    assert acct.instance_profiles["admin-profile"].arn == (
+        f"arn:aws:iam::{ACCOUNT_ID}:instance-profile/admin-profile"
+    )
+    result = PassRoleEc2Rule().evaluate(acct)
+    assert [(e.src, e.dst) for e in result.edges] == [("user:alice", "role:lambda-admin")]
+    edge = result.edges[0]
+    assert [step.action for step in edge.steps] == [
+        "iam:PassRole",
+        "ec2:RunInstances",
+        "sts:AssumeRole",
+    ]
+    assert "existing instance profile admin-profile" in edge.steps[0].description
+
+
+def test_instance_profile_dict_form_is_supported():
+    acct = account(
+        snapshot(
+            users={"alice": user(inline={"p": _ec2_chain_policy()})},
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=EC2_TRUST)},
+            instance_profiles={"admin-profile": {"role": "lambda-admin"}},
+        )
+    )
+    result = PassRoleEc2Rule().evaluate(acct)
+    assert [(e.src, e.dst) for e in result.edges] == [("user:alice", "role:lambda-admin")]
+
+
+def test_strict_empty_instance_profiles_requires_create_and_add_role():
+    acct = account(
+        snapshot(
+            users={
+                "alice": user(
+                    inline={
+                        "p": _ec2_chain_policy(
+                            "iam:CreateInstanceProfile", "iam:AddRoleToInstanceProfile"
+                        )
+                    }
+                )
+            },
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=EC2_TRUST)},
+            instance_profiles={},
+        )
+    )
+    result = PassRoleEc2Rule().evaluate(acct)
+    assert [(e.src, e.dst) for e in result.edges] == [("user:alice", "role:lambda-admin")]
+    edge = result.edges[0]
+    assert [step.action for step in edge.steps] == [
+        "iam:CreateInstanceProfile",
+        "iam:AddRoleToInstanceProfile",
+        "iam:PassRole",
+        "ec2:RunInstances",
+        "sts:AssumeRole",
+    ]
+    profile_arn = f"arn:aws:iam::{ACCOUNT_ID}:instance-profile/*"
+    assert edge.steps[0].resource == profile_arn
+    assert edge.steps[1].resource == profile_arn
+    assert [step.decision.effect.value for step in edge.steps] == ["ALLOW"] * 5
+
+
+def test_strict_missing_profile_without_create_permissions_blocks_chain():
+    acct = account(
+        snapshot(
+            users={"alice": user(inline={"p": _ec2_chain_policy()})},
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=EC2_TRUST)},
+            instance_profiles={},
+        )
+    )
+    result = PassRoleEc2Rule().evaluate(acct)
+    assert result.edges == []
+    assert result.unconfirmed == []
+
+
+def test_strict_missing_profile_missing_add_role_permission_blocks_chain():
+    acct = account(
+        snapshot(
+            users={
+                "alice": user(
+                    inline={"p": _ec2_chain_policy("iam:CreateInstanceProfile")}
+                )
+            },
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=EC2_TRUST)},
+            instance_profiles={},
+        )
+    )
+    result = PassRoleEc2Rule().evaluate(acct)
+    assert result.edges == []
+    assert result.unconfirmed == []
+
+
+def test_profile_for_another_role_does_not_satisfy_strict_check():
+    acct = account(
+        snapshot(
+            users={"alice": user(inline={"p": _ec2_chain_policy()})},
+            roles={
+                "lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=EC2_TRUST),
+                "other-role": role(inline={"read": policy(allow("s3:GetObject", "*"))}),
+            },
+            instance_profiles={"other-profile": "other-role"},
+        )
+    )
+    result = PassRoleEc2Rule().evaluate(acct)
+    assert result.edges == []
+    assert result.unconfirmed == []

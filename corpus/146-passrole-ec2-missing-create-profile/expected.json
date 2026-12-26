@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "EC2 chain blocked: snapshot explicitly has no instance profile and caller lacks CreateInstanceProfile/AddRoleToInstanceProfile."
+}

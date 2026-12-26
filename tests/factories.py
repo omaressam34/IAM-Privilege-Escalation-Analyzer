@@ -54,8 +54,9 @@ def snapshot(
     groups: dict[str, Any] | None = None,
     managed_policies: dict[str, Any] | None = None,
     functions: dict[str, Any] | None = None,
+    instance_profiles: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    data: dict[str, Any] = {
         "schema": "iam-pe.snapshot/v1",
         "name": "test-scenario",
         "account_id": ACCOUNT_ID,
@@ -66,6 +67,9 @@ def snapshot(
         "managed_policies": managed_policies or {},
         "functions": functions or {},
     }
+    if instance_profiles is not None:
+        data["instance_profiles"] = instance_profiles
+    return data
 
 
 def account(data: dict[str, Any]) -> Account:

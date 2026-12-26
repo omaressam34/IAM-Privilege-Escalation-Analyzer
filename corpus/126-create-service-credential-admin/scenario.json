@@ -1,0 +1,46 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "126-create-service-credential-admin",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "alice": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "iam:CreateServiceSpecificCredential",
+              "Resource": "arn:aws:iam::111122223333:user/admin-user",
+              "Sid": "CreateServiceCred"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    },
+    "admin-user": {
+      "inline_policies": {
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": []
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {},
+  "functions": {}
+}

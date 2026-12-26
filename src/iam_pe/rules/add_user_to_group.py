@@ -22,6 +22,7 @@ Confirmed edges point to the virtual terminal node ``admin-equivalent``.
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any, Mapping
 
 from ..evaluator import Effect, evaluate
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
@@ -57,7 +58,9 @@ class AddUserToGroupRule:
     severity = RULE_SEVERITY
     remediation = RULE_REMEDIATION
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         for principal in sorted(account.principals.values(), key=lambda item: item.id):
             if principal.kind != "user":
@@ -69,11 +72,11 @@ class AddUserToGroupRule:
                     continue
                 group = account.groups[group_name]
                 arn = _group_arn(account, group_name)
-                decision = evaluate(account, principal, "iam:AddUserToGroup", arn)
+                decision = evaluate(account, principal, "iam:AddUserToGroup", arn, context)
                 if decision.effect is Effect.DENY:
                     continue
                 member = _with_group_membership(principal, group_name, group.policies)
-                post = evaluate(account, member, ADMIN_ACTION, ADMIN_RESOURCE)
+                post = evaluate(account, member, ADMIN_ACTION, ADMIN_RESOURCE, context)
                 if post.effect is Effect.DENY:
                     continue
                 steps = (

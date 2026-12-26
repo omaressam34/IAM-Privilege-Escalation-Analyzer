@@ -2,8 +2,14 @@
 
 ``lambda:UpdateFunctionCode`` replaces the code of an existing Lambda function.
 The function executes with its execution role, so a caller that can replace the
-code and invoke the function (``lambda:InvokeFunction``) can run arbitrary code
-with the execution role's permissions.
+code and trigger an execution can run arbitrary code with the execution role's
+permissions. Execution is possible when either:
+
+- the caller may call ``lambda:InvokeFunction`` on the function ARN, or
+- the function has an existing event trigger (``triggers`` in the snapshot's
+  ``functions`` entry, for example an EventBridge rule or an S3 notification),
+  which invokes the replaced code without any caller permission. In that case
+  the invocation step is a synthetic ALLOW describing the trigger.
 
 The snapshot's optional ``functions`` map binds each function name to a role;
 the rule resolves the concrete function ARN
@@ -17,6 +23,8 @@ witness, otherwise the first unconfirmed one.
 """
 
 from __future__ import annotations
+
+from typing import Any, Mapping
 
 from ..evaluator import Decision, Effect, evaluate, service_can_assume
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
@@ -42,7 +50,9 @@ class UpdateFunctionCodeRule:
     severity = RULE_SEVERITY
     remediation = RULE_REMEDIATION
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         functions_by_role: dict[str, list[LambdaFunction]] = {}
         for function in sorted(account.functions.values(), key=lambda item: item.name):
@@ -57,12 +67,12 @@ class UpdateFunctionCodeRule:
                 if role.id == principal.id:
                     continue
                 functions = functions_by_role.get(role.id)
-                if not functions or not is_privileged(account, role):
+                if not functions or not is_privileged(account, role, context):
                     continue
-                trust = service_can_assume(account, role, "lambda.amazonaws.com")
+                trust = service_can_assume(account, role, "lambda.amazonaws.com", context)
                 candidates: list[Candidate] = []
                 for function in functions:
-                    steps = self._steps(account, principal, role, function, trust)
+                    steps = self._steps(account, principal, role, function, trust, context)
                     if any(step.decision.effect is Effect.DENY for step in steps):
                         continue
                     candidates.append((all(step.decision.allowed for step in steps), steps))
@@ -95,23 +105,40 @@ class UpdateFunctionCodeRule:
         role: Principal,
         function: LambdaFunction,
         trust: Decision,
+        context: Mapping[str, Any] | None,
     ) -> tuple[Step, ...]:
-        return (
-            Step(
-                action="lambda:UpdateFunctionCode",
-                resource=function.arn,
-                decision=evaluate(account, principal, "lambda:UpdateFunctionCode", function.arn),
-                description=f"Replace the code of Lambda function {function.name}",
-            ),
-            Step(
+        if function.triggers:
+            trigger_text = ", ".join(function.triggers)
+            invoke_step = Step(
                 action="lambda:InvokeFunction",
                 resource=function.arn,
-                decision=evaluate(account, principal, "lambda:InvokeFunction", function.arn),
+                decision=Decision(
+                    Effect.ALLOW,
+                    f"existing trigger(s) invoke the function: {trigger_text}",
+                ),
+                description=(
+                    f"Lambda function {function.name} already has trigger(s) ({trigger_text}); "
+                    f"the replaced code runs with {role.id}'s credentials on the next invocation"
+                ),
+            )
+        else:
+            invoke_step = Step(
+                action="lambda:InvokeFunction",
+                resource=function.arn,
+                decision=evaluate(account, principal, "lambda:InvokeFunction", function.arn, context),
                 description=(
                     f"Invoke Lambda function {function.name} to run the uploaded code "
                     f"with {role.id}'s credentials"
                 ),
+            )
+        return (
+            Step(
+                action="lambda:UpdateFunctionCode",
+                resource=function.arn,
+                decision=evaluate(account, principal, "lambda:UpdateFunctionCode", function.arn, context),
+                description=f"Replace the code of Lambda function {function.name}",
             ),
+            invoke_step,
             Step(
                 action="sts:AssumeRole",
                 resource=role.arn,

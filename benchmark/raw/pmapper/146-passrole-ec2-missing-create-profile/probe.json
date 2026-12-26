@@ -1,0 +1,27 @@
+{
+  "edges": [
+    "user/alice can use EC2 to run an instance with a newly created instance profile to access role/ec2-admin"
+  ],
+  "nodes": [
+    {
+      "arn": "arn:aws:iam::111122223333:user/alice",
+      "can_privesc": true,
+      "is_admin": false,
+      "path": [
+        "user/alice can use EC2 to run an instance with a newly created instance profile to access role/ec2-admin"
+      ],
+      "principal": "user/alice",
+      "target": "role/ec2-admin"
+    },
+    {
+      "arn": "arn:aws:iam::111122223333:role/ec2-admin",
+      "can_privesc": false,
+      "is_admin": true,
+      "path": [],
+      "principal": "role/ec2-admin",
+      "target": null
+    }
+  ],
+  "pmapper_version": "1.1.5",
+  "python_version": "3.11.9"
+}

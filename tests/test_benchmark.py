@@ -169,6 +169,43 @@ def test_convert_rejects_malformed_versioned_managed_policy():
         raise AssertionError("expected ValueError for malformed version wrapper")
 
 
+def test_convert_role_without_trust_policy_gets_empty_trust_document():
+    snapshot = _snapshot(
+        roles={
+            "ops-role": {
+                "inline_policies": {"admin-full": _policy("*")},
+                "managed_policies": [],
+            }
+        }
+    )
+
+    auth = convert_snapshot(snapshot)
+
+    role = auth["RoleDetailList"][0]
+    assert role["AssumeRolePolicyDocument"] == {"Version": "2012-10-17", "Statement": []}
+
+
+def test_convert_emits_instance_profiles_per_role():
+    snapshot = _snapshot(
+        roles={
+            "ec2-admin": {
+                "trust_policy": _policy("sts:AssumeRole"),
+                "inline_policies": {"admin-full": _policy("*")},
+                "managed_policies": [],
+            }
+        },
+        instance_profiles={"ec2-admin-profile": "ec2-admin"},
+    )
+
+    auth = convert_snapshot(snapshot)
+
+    role = auth["RoleDetailList"][0]
+    profiles = role["InstanceProfileList"]
+    assert [profile["InstanceProfileName"] for profile in profiles] == ["ec2-admin-profile"]
+    assert profiles[0]["InstanceProfileId"].startswith("AIPA")
+    assert profiles[0]["Roles"][0]["RoleName"] == "ec2-admin"
+
+
 def test_convert_handles_missing_optional_sections():
     snapshot = {
         "schema": "iam-pe.snapshot/v1",

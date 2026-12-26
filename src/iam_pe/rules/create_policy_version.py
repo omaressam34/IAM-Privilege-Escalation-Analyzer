@@ -30,12 +30,12 @@ managed-policy version history (see docs/design.md).
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
+from typing import Any, Mapping
 
 from ..evaluator import Effect, evaluate, principal_can_assume
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
 from ..loader import parse_policy
-from ..models import Account, PolicyDocument, Principal
+from ..models import Account, ManagedPolicy, PolicyDocument, Principal
 from ..targets import ADMIN_ACTION, ADMIN_EQUIVALENT, ADMIN_RESOURCE
 
 RULE_ID = "PE-CREATE-POLICY-VERSION"
@@ -63,44 +63,52 @@ _ADMIN_VERSION_DOCUMENT: dict[str, Any] = {
 Candidate = tuple[bool, tuple[Step, ...]]
 
 
-def _short_name(policy: PolicyDocument) -> str:
-    prefix = "managed:"
-    return policy.name[len(prefix):] if policy.name.startswith(prefix) else policy.name
+def _short_name(policy: ManagedPolicy) -> str:
+    return policy.name
 
 
-def _policy_arn(account: Account, policy: PolicyDocument) -> str:
-    return f"arn:aws:iam::{account.account_id}:policy/{_short_name(policy)}"
+def _policy_arn(account: Account, policy: ManagedPolicy) -> str:
+    if policy.arn is not None:
+        return policy.arn
+    return f"arn:aws:iam::{account.account_id}:policy/{policy.name}"
 
 
-def _account_managed_policies(account: Account) -> dict[str, PolicyDocument]:
-    """Managed policy documents referenced anywhere in the snapshot, sorted by name."""
-    policies: dict[str, PolicyDocument] = {}
+def _account_managed_policies(account: Account) -> dict[str, ManagedPolicy]:
+    """Managed policies attached anywhere in the snapshot, sorted by name."""
+    attached_direct: set[str] = set()
+    attached_group: set[str] = set()
     for principal in account.principals.values():
-        for doc in principal.managed_policies.values():
-            policies[doc.name] = doc
+        attached_direct.update(principal.managed_policies)
         for doc in principal.group_policies.values():
             if doc.name.startswith("managed:"):
-                policies[doc.name] = doc
-    return dict(sorted(policies.items()))
+                attached_group.add(doc.name[len("managed:"):])
+    attached = attached_direct | attached_group
+    return {
+        name: policy
+        for name, policy in sorted(account.managed_policies.items())
+        if name in attached
+    }
 
 
-def _attachment(principal: Principal, policy: PolicyDocument) -> str | None:
+def _attachment(principal: Principal, policy: ManagedPolicy) -> str | None:
     """How ``policy`` is attached to ``principal``: 'direct', 'group' or None."""
-    if any(doc.name == policy.name for doc in principal.managed_policies.values()):
+    if policy.name in principal.managed_policies:
         return "direct"
-    if any(doc.name == policy.name for doc in principal.group_policies.values()):
+    if any(doc.name == policy.document.name for doc in principal.group_policies.values()):
         return "group"
     return None
 
 
-def _with_admin_version(principal: Principal, policy: PolicyDocument, admin_doc: PolicyDocument) -> Principal:
+def _with_admin_version(
+    principal: Principal, policy: ManagedPolicy, admin_doc: PolicyDocument
+) -> Principal:
     """Copy of ``principal`` with every attachment of ``policy`` replaced by ``admin_doc``."""
     managed = {
-        name: (admin_doc if doc.name == policy.name else doc)
+        name: (admin_doc if name == policy.name else doc)
         for name, doc in principal.managed_policies.items()
     }
     group = {
-        key: (admin_doc if doc.name == policy.name else doc)
+        key: (admin_doc if doc.name == policy.document.name else doc)
         for key, doc in principal.group_policies.items()
     }
     return replace(principal, managed_policies=managed, group_policies=group)
@@ -112,7 +120,9 @@ class CreatePolicyVersionRule:
     severity = RULE_SEVERITY
     remediation = RULE_REMEDIATION
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         policies = _account_managed_policies(account)
         roles = sorted(
@@ -123,15 +133,19 @@ class CreatePolicyVersionRule:
         for principal in sorted(account.principals.values(), key=lambda item: item.id):
             candidates: list[Candidate] = []
             for policy in policies.values():
+                if policy.is_aws_managed:
+                    # AWS managed policies do not allow CreatePolicyVersion.
+                    continue
                 arn = _policy_arn(account, policy)
                 admin_doc = parse_policy(
-                    _ADMIN_VERSION_DOCUMENT, f"{policy.name} (new default version)"
+                    _ADMIN_VERSION_DOCUMENT,
+                    f"{policy.document.name} (new default version)",
                 )
 
                 attachment = _attachment(principal, policy)
                 if attachment is not None:
                     candidate = self._self_candidate(
-                        account, principal, policy, attachment, arn, admin_doc
+                        account, principal, policy, attachment, arn, admin_doc, context
                     )
                     if candidate is not None:
                         candidates.append(candidate)
@@ -139,9 +153,11 @@ class CreatePolicyVersionRule:
                 for role in roles:
                     if role.id == principal.id:
                         continue
-                    if not any(doc.name == policy.name for doc in role.managed_policies.values()):
+                    if policy.name not in role.managed_policies:
                         continue
-                    candidate = self._role_candidate(account, principal, role, policy, arn, admin_doc)
+                    candidate = self._role_candidate(
+                        account, principal, role, policy, arn, admin_doc, context
+                    )
                     if candidate is not None:
                         candidates.append(candidate)
 
@@ -171,16 +187,17 @@ class CreatePolicyVersionRule:
         self,
         account: Account,
         principal: Principal,
-        policy: PolicyDocument,
+        policy: ManagedPolicy,
         attachment: str,
         arn: str,
         admin_doc: PolicyDocument,
+        context: Mapping[str, Any] | None = None,
     ) -> Candidate | None:
-        create = evaluate(account, principal, "iam:CreatePolicyVersion", arn)
+        create = evaluate(account, principal, "iam:CreatePolicyVersion", arn, context)
         if create.effect is Effect.DENY:
             return None
         escalated = _with_admin_version(principal, policy, admin_doc)
-        post = evaluate(account, escalated, ADMIN_ACTION, ADMIN_RESOURCE)
+        post = evaluate(account, escalated, ADMIN_ACTION, ADMIN_RESOURCE, context)
         if post.effect is Effect.DENY:
             return None
         via = "attached directly" if attachment == "direct" else "attached through a group"
@@ -211,21 +228,22 @@ class CreatePolicyVersionRule:
         account: Account,
         principal: Principal,
         role: Principal,
-        policy: PolicyDocument,
+        policy: ManagedPolicy,
         arn: str,
         admin_doc: PolicyDocument,
+        context: Mapping[str, Any] | None = None,
     ) -> Candidate | None:
-        create = evaluate(account, principal, "iam:CreatePolicyVersion", arn)
+        create = evaluate(account, principal, "iam:CreatePolicyVersion", arn, context)
         if create.effect is Effect.DENY:
             return None
         escalated_role = _with_admin_version(role, policy, admin_doc)
-        post = evaluate(account, escalated_role, ADMIN_ACTION, ADMIN_RESOURCE)
+        post = evaluate(account, escalated_role, ADMIN_ACTION, ADMIN_RESOURCE, context)
         if post.effect is Effect.DENY:
             return None
-        identity_assume = evaluate(account, principal, "sts:AssumeRole", role.arn)
+        identity_assume = evaluate(account, principal, "sts:AssumeRole", role.arn, context)
         if identity_assume.effect is Effect.DENY:
             return None
-        trust = principal_can_assume(account, role, principal)
+        trust = principal_can_assume(account, role, principal, context)
         if trust.effect is Effect.DENY:
             return None
         steps = (

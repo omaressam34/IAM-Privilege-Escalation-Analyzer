@@ -358,3 +358,111 @@ def test_create_login_profile_conditional_output_is_unconfirmed(capsys):
     assert "Findings: 0 confirmed, 1 unconfirmed" in out
     assert "UNCONFIRMED  PE-CREATE-LOGIN-PROFILE" in out
     assert "user:alice -> user:admin-user" in out
+
+
+NEW_RULES = (
+    "PE-CREATE-SERVICE-CREDENTIAL",
+    "PE-MODIFY-PERMISSIONS-BOUNDARY",
+    "PE-PASSROLE-CLOUDFORMATION",
+    "PE-PASSROLE-GLUE",
+    "PE-PASSROLE-ECS",
+    "PE-PASSROLE-SAGEMAKER",
+    "PE-PASSROLE-DATA-PIPELINE",
+)
+
+
+def test_list_rules_includes_new_rules(capsys):
+    assert main(["list-rules"]) == 0
+    out = capsys.readouterr().out
+    for rule_id in NEW_RULES:
+        assert rule_id in out
+
+
+def test_analyze_context_flag_confirms_conditional_scenario(capsys):
+    assert main(["analyze", CREATE_LOGIN_PROFILE_CONDITIONAL, "--format", "json"]) == 0
+    without = json.loads(capsys.readouterr().out)
+    assert without["summary"] == {"findings": 0, "unconfirmed": 1}
+    assert "context" not in without
+
+    assert (
+        main(
+            [
+                "analyze",
+                CREATE_LOGIN_PROFILE_CONDITIONAL,
+                "--format",
+                "json",
+                "--context",
+                "aws:PrincipalTag/team=platform",
+            ]
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert report["summary"] == {"findings": 1, "unconfirmed": 0}
+    assert report["context"] == {"aws:PrincipalTag/team": "platform"}
+    assert report["findings"][0]["rule"] == "PE-CREATE-LOGIN-PROFILE"
+
+
+def test_analyze_context_file_confirms_conditional_scenario(tmp_path, capsys):
+    context_file = tmp_path / "context.json"
+    context_file.write_text(
+        json.dumps({"aws:PrincipalTag/team": "platform"}), encoding="utf-8"
+    )
+    assert (
+        main(
+            [
+                "analyze",
+                CREATE_LOGIN_PROFILE_CONDITIONAL,
+                "--format",
+                "json",
+                "--context-file",
+                str(context_file),
+            ]
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert report["summary"] == {"findings": 1, "unconfirmed": 0}
+    assert report["context"] == {"aws:PrincipalTag/team": "platform"}
+
+
+def test_analyze_cli_context_overrides_context_file(tmp_path, capsys):
+    context_file = tmp_path / "context.json"
+    context_file.write_text(
+        json.dumps({"aws:PrincipalTag/team": "wrong-team", "aws:PrincipalOrgID": "o-1"}),
+        encoding="utf-8",
+    )
+    assert (
+        main(
+            [
+                "analyze",
+                CREATE_LOGIN_PROFILE_CONDITIONAL,
+                "--format",
+                "json",
+                "--context-file",
+                str(context_file),
+                "--context",
+                "aws:PrincipalTag/team=platform",
+            ]
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert report["summary"] == {"findings": 1, "unconfirmed": 0}
+    assert report["context"] == {
+        "aws:PrincipalTag/team": "platform",
+        "aws:PrincipalOrgID": "o-1",
+    }
+
+
+def test_analyze_invalid_context_arguments_return_error(tmp_path, capsys):
+    assert main(["analyze", TRUE_POSITIVE, "--context", "missing-equals"]) == 1
+    assert "error:" in capsys.readouterr().err
+    assert main(["analyze", TRUE_POSITIVE, "--context", "=value"]) == 1
+    assert "error:" in capsys.readouterr().err
+    assert main(["analyze", TRUE_POSITIVE, "--context-file", "nope.json"]) == 1
+    assert "error:" in capsys.readouterr().err
+    bad = tmp_path / "bad.json"
+    bad.write_text("[1, 2]", encoding="utf-8")
+    assert main(["analyze", TRUE_POSITIVE, "--context-file", str(bad)]) == 1
+    assert "error:" in capsys.readouterr().err

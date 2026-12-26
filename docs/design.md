@@ -13,22 +13,32 @@ verify, not as a fact.
 
 **Implemented so far:**
 
-- thirteen escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
+- twenty escalation rules — `PE-PASSROLE-LAMBDA`, `PE-PASSROLE-EC2`,
+  `PE-PASSROLE-CLOUDFORMATION`, `PE-PASSROLE-GLUE`, `PE-PASSROLE-ECS`,
+  `PE-PASSROLE-SAGEMAKER`, `PE-PASSROLE-DATA-PIPELINE`,
   `PE-UPDATE-FUNCTION-CODE`, `PE-CREATE-ACCESS-KEY`,
-  `PE-CREATE-LOGIN-PROFILE`, `PE-UPDATE-LOGIN-PROFILE`, `PE-ASSUME-ROLE`,
-  `PE-CREATE-POLICY-VERSION`, `PE-SET-DEFAULT-POLICY-VERSION`,
-  `PE-ATTACH-POLICY`, `PE-PUT-POLICY`, `PE-ADD-USER-TO-GROUP` and
-  `PE-UPDATE-TRUST-POLICY` — run end-to-end:
+  `PE-CREATE-SERVICE-CREDENTIAL`, `PE-CREATE-LOGIN-PROFILE`,
+  `PE-UPDATE-LOGIN-PROFILE`, `PE-ASSUME-ROLE`, `PE-CREATE-POLICY-VERSION`,
+  `PE-SET-DEFAULT-POLICY-VERSION`, `PE-ATTACH-POLICY`, `PE-PUT-POLICY`,
+  `PE-ADD-USER-TO-GROUP`, `PE-UPDATE-TRUST-POLICY` and
+  `PE-MODIFY-PERMISSIONS-BOUNDARY` — run end-to-end:
   snapshot JSON → evaluator → rules → graph → multi-hop path search → report
   (text / JSON / Mermaid);
-- a condition-operator subset (`StringEquals`, `StringNotEquals`, `StringLike`,
-  `StringNotLike`, `ArnEquals`, `ArnLike`, `Bool`, `Null`) with three-valued
-  logic;
+- a condition engine with three-valued logic: string/ARN/`Bool`/`Null`,
+  numeric, date and IP operators, `ForAnyValue:` / `ForAllValues:` set
+  operators and `...IfExists` modifiers, evaluated against an optional request
+  context (`--context` / `--context-file` on the CLI);
+- strict EC2 instance-profile modeling (`instance_profiles`), optional Lambda
+  event triggers (`functions.<name>.triggers`), and real ARN support for
+  managed policies;
+- an offline importer (`import` / `convert`) that converts
+  `aws iam get-account-authorization-details` JSON into a snapshot, with
+  warnings for data the export does not contain;
 - a separate `trust` command: per-role external-exposure classification of
   trust policies (text / JSON).
 
-Planned (see [Roadmap](#roadmap)): more rules. The offline benchmark against
-Cloudsplaining and PMapper is implemented and measured (see
+Planned (see [Roadmap](#roadmap)): more rules and modeling depth. The offline
+benchmark against Cloudsplaining and PMapper is implemented and measured (see
 [Benchmark methodology and measured results](#benchmark-methodology-and-measured-results)).
 
 ## Non-goals
@@ -83,12 +93,28 @@ can evaluate what joining a group would grant even when the group has no
 members today (`PE-ADD-USER-TO-GROUP`, scenarios 047–054).
 
 The snapshot may also include an optional `functions` object mapping a Lambda
-function name to `{ "role": "<role name>" }`. The loader validates that `role`
-is a non-empty string naming a role present in the snapshot, computes the
-function ARN `arn:aws:lambda:<region>:<account>:function:<name>` and stores
-`Account.functions[<name>]` as `LambdaFunction(name, arn, role_id)` (used by
-`PE-UPDATE-FUNCTION-CODE`, scenarios 077–088). Snapshots without `functions`
-load with an empty mapping.
+function name to `{ "role": "<role name>", "triggers": ["<event source>", ...] }`.
+The loader validates that `role` is a non-empty string naming a role present in
+the snapshot, validates `triggers` as an optional list of non-empty strings,
+computes the function ARN `arn:aws:lambda:<region>:<account>:function:<name>`
+and stores `Account.functions[<name>]` as
+`LambdaFunction(name, arn, role_id, triggers)` (used by
+`PE-UPDATE-FUNCTION-CODE`, scenarios 077–088 and 147–148). Snapshots without
+`functions` load with an empty mapping. A non-empty `triggers` tuple means an
+existing event source invokes the function, supplying the invocation step
+without the caller holding `lambda:InvokeFunction`.
+
+Instance profiles are optional via `instance_profiles`, mapping a profile name
+to a role name string or `{"role": "<role name>"}`. The loader expects the
+referenced role to exist and stores `InstanceProfile(name, arn, role_id)` in
+`Account.instance_profiles`, with
+`Account.instance_profiles_present` recording whether the key was present at
+all. When the key is present (even `{}`, as emitted by `import`),
+`PE-PASSROLE-EC2` applies strict profile checks (a role without a profile
+requires `iam:CreateInstanceProfile` + `iam:AddRoleToInstanceProfile`);
+hand-written snapshots that omit the key keep the legacy assumption that a
+profile can be made available (scenarios 144–146; scenario 102 carries an
+explicit existing profile).
 
 A `managed_policies` entry is normally a single policy document (shorthand for
 default version `v1`). Since scenarios 105–114 it may instead be a version
@@ -111,9 +137,18 @@ wrapper:
 The loader parses every version, keeps the default version's document as the
 principal/group attachment used by the evaluator, and stores all versions in
 `Account.managed_policies[<name>]` as `ManagedPolicy(name, default_version,
-versions)` (used by `PE-SET-DEFAULT-POLICY-VERSION`). A version wrapper with a
-`Statement` key, an empty/non-object `versions`, a non-string
+versions, arn)` (used by `PE-SET-DEFAULT-POLICY-VERSION`). A version wrapper
+with a `Statement` key, an empty/non-object `versions`, a non-string
 `default_version`, or a `default_version` absent from `versions` is rejected.
+
+A version wrapper may also carry an optional `"arn"` string with the policy's
+real ARN (for example produced by `import`). `PE-CREATE-POLICY-VERSION` and
+`PE-SET-DEFAULT-POLICY-VERSION` use that ARN as the target resource when
+present, otherwise `arn:aws:iam::<account-id>:policy/<name>`. When the real ARN
+is an AWS-managed policy (partition account segment `aws`, e.g.
+`arn:aws:iam::aws:policy/...`), both mutation rules skip the policy because the
+AWS API does not allow creating versions of or setting default versions on AWS
+managed policies.
 
 A user object may include an optional boolean `login_profile` (default
 `false`) recording whether the user already has a console login profile and
@@ -156,21 +191,34 @@ Supported subset (slice):
 
 ### Three-valued logic (`UNKNOWN`)
 
-Conditions are implemented on demand as rules need them. `conditions.py`
-currently supports:
+`conditions.py` supports these base operators:
 
 | Operator | Semantics |
 |----------|-----------|
 | `StringEquals` / `StringNotEquals` | exact, case-sensitive string comparison |
 | `StringLike` / `StringNotLike` | IAM wildcard match (`*`, `?`), case-sensitive |
-| `ArnEquals` / `ArnLike` | ARN matched as a single string, wildcards honoured in both |
+| `ArnEquals` / `ArnLike` / `ArnNotEquals` / `ArnNotLike` | ARN matched as a single string; wildcards honoured (an ARN is matched as a whole, not per component) |
 | `Bool` | `"true"` / `"false"`, case-insensitive |
 | `Null` | presence check (`"true"` = key must be absent, `"false"` = key must be present) |
+| `NumericEquals` / `NumericNotEquals` / `NumericLessThan` / `NumericLessThanEquals` / `NumericGreaterThan` / `NumericGreaterThanEquals` | decimal comparison of the request value against the policy threshold |
+| `DateEquals` / `DateNotEquals` / `DateLessThan` / `DateLessThanEquals` / `DateGreaterThan` / `DateGreaterThanEquals` | date/time comparison; values may be ISO-8601 timestamps/dates or epoch seconds |
+| `IpAddress` / `NotIpAddress` | IPv4/IPv6 address or CIDR containment |
+
+Modifiers, combinable (e.g. `ForAllValues:StringLikeIfExists`):
+
+- `ForAnyValue:` — at least one request-context value for the key satisfies the
+  base operator.
+- `ForAllValues:` — every request-context value satisfies the base operator
+  (vacuously true for an empty value set).
+- `...IfExists` — if the key is absent from the request the condition is true;
+  otherwise the base operator applies normally.
 
 Block semantics: operators and keys inside a `Condition` block are AND-combined;
 multiple values for one key are OR-combined for positive operators and must all
 fail to match for negated operators. Condition keys are matched
-case-insensitively.
+case-insensitively. Unsupported operators (e.g. `BinaryEquals`, or an
+`IfExists` suffix on an unsupported base) and unparseable numeric/date/IP
+values produce `UNKNOWN`.
 
 - `ALLOW` requires every matching allow to be definite and no unresolved deny.
 - If a request would be allowed but some matching statement (allow or deny)
@@ -179,14 +227,29 @@ case-insensitively.
   `ALLOW` or `UNKNOWN` (and none `DENY`) is reported under `unconfirmed` for
   manual review.
 - A statement whose condition evaluates to `FALSE` does not match.
-- **Missing context key:** when the evaluator is called without a request
-  context (the escalation rules), a key absent from the context means "value
-  unknown" → `UNKNOWN` (a `FALSE` AND-combined with `UNKNOWN` is still `FALSE`).
-  `evaluate_condition(..., missing_is_false=True)` is used when the context is
-  a complete description of a hypothetical request: then an absent key means
-  the key is absent from the request → condition `FALSE` (except `Null`).
-- Unsupported operators (`ForAnyValue:`/`ForAllValues:` prefixes,
-  `...IfExists` suffixes, anything not in the table) remain `UNKNOWN`.
+- **Request context:** `analyze_account(account, context=...)`, `run_rules` and
+  every rule `evaluate(account, context=...)` accept an optional mapping from
+  condition key to a scalar or list of scalars. `context=None` / `{}` is the
+  legacy empty context. Keys not supplied are unknown to the evaluator.
+- **Missing context key:** by default a key absent from the supplied context
+  means "the request value is unknown" → `UNKNOWN` (unless another AND-combined
+  condition is already `FALSE`, which wins). `...IfExists` with a
+  possibly-absent key stays `UNKNOWN` in partial context. `Null` checks
+  presence; with partial context an absent key is `UNKNOWN` unless `IfExists`
+  applies.
+- `evaluate_condition(..., missing_is_false=True)` is available when the
+  context is a complete description of a hypothetical request: then an absent
+  key means the key is absent from the request → condition `FALSE`, except
+  `Null` (checks presence), `...IfExists` (TRUE), and `ForAllValues:`
+  (vacuously TRUE over the empty set); `ForAnyValue:` over an absent/empty set
+  is `FALSE`. The escalation rules use partial-context semantics (default).
+- **CLI context:** `analyze --context KEY=VALUE` (repeatable; repeating the same
+  key builds a list) and `--context-file path.json` (JSON object mapping keys to
+  a scalar or a non-empty array of scalars). `--context` overrides file keys.
+  Invalid values exit with code 1 and an `error:` message. When the supplied
+  context is non-empty the JSON report carries a sorted `context` object
+  (omitted otherwise for backward compatibility). The `trust` command's
+  structural classifier does not take a context.
 
 ## Definitions
 
@@ -257,16 +320,20 @@ For every principal `P` and every role `R` (`P != R`), the rule checks:
 | 1 | `P` may pass `R` | `evaluate(P, "iam:PassRole", R.arn)` |
 | 2 | `P` may launch instances | `evaluate(P, "ec2:RunInstances", "arn:aws:ec2:<region>:<account>:instance/*")` |
 | 3 | `R` trusts `ec2.amazonaws.com` | `service_can_assume(R, "ec2.amazonaws.com")` |
+| 4 | Instance profile is available | if `R` has a profile in `instance_profiles`: satisfied and the PassRole description names it; else if `instance_profiles` is present: `evaluate(P, "iam:CreateInstanceProfile", "arn:aws:iam::<account>:instance-profile/*")` and `evaluate(P, "iam:AddRoleToInstanceProfile", <same>)`; else (key omitted, legacy snapshots): treated as assumed |
 
-- All three steps `ALLOW` → confirmed edge `P → R` with every step's evidence
+- All steps `ALLOW` → confirmed edge `P → R` with every step's evidence
   (scenario 066 with `ec2:RunInstances` on `*`, scenario 067 scoped to
-  `instance/*`, scenario 074 with a role caller).
+  `instance/*`, scenario 074 with a role caller; strict profile scenarios 144
+  existing profile, 145 create-profile steps; scenario 102 carries an explicit
+  existing `ec2-admin-profile` so the original policy still confirms).
 - Any step `DENY` → no edge and no unconfirmed entry (scenarios 068–071, 073,
-  075).
+  075; strict profile scenario 146 missing profile + missing create/add
+  permissions).
 - No `DENY` but at least one `UNKNOWN` → unconfirmed edge (scenario 072 for a
   conditional `iam:PassRole`; the unit tests also cover a conditional trust
   policy statement and an `iam:PassedToService` condition, which stays
-  `UNKNOWN` because rules evaluate with an empty request context).
+  `UNKNOWN` unless a matching context value is supplied).
 - The launch step probes the wildcard instance ARN
   `arn:aws:ec2:<region>:<account>:instance/*`. An `ec2:RunInstances` allow
   scoped only to an AMI resource does not match (scenario 073), which agrees
@@ -277,14 +344,18 @@ For every principal `P` and every role `R` (`P != R`), the rule checks:
 Remediation text for findings: scope `iam:PassRole` to specific role ARNs the
 principal actually needs, do not grant it on roles with broader permissions,
 consider the `iam:PassedToService` condition key for `ec2.amazonaws.com`, and
-restrict `ec2:RunInstances`.
+restrict `ec2:RunInstances` (plus `iam:CreateInstanceProfile` /
+`iam:AddRoleToInstanceProfile` when profiles are tracked).
 
 ### Known limitations of this rule
 
-- Instance profiles are not represented in the snapshot schema. The rule
-  treats a role that trusts `ec2.amazonaws.com` as usable with a launched
-  instance; `iam:CreateInstanceProfile` / `iam:AddRoleToInstanceProfile` (and
-  whether an instance profile for the role already exists) are not modeled.
+- Instance profiles are tracked only as a name → role mapping from the optional
+  `instance_profiles` object; profile paths, multiple profiles per role,
+  profile state and service-level limits are not modeled. Hand-written
+  snapshots that omit the key keep the legacy assumption that a profile can be
+  made available, so they do not require `iam:CreateInstanceProfile` /
+  `iam:AddRoleToInstanceProfile`; imported snapshots always include the key
+  (possibly `{}`) and therefore apply strict checks.
 - Only the instance resource type of `ec2:RunInstances` is probed. Other
   request resources (AMI, subnet, security group, network interface, volume,
   key pair) are not modeled, so a policy scoped only to an AMI is not a
@@ -294,6 +365,52 @@ restrict `ec2:RunInstances`.
   this rule (same limitation as `PE-PASSROLE-LAMBDA`).
 - Only the `ec2.amazonaws.com` service principal is considered, and self-PassRole
   is skipped.
+
+## Rules: PassRole service chains
+
+`PE-PASSROLE-CLOUDFORMATION`, `PE-PASSROLE-GLUE`, `PE-PASSROLE-ECS`,
+`PE-PASSROLE-SAGEMAKER` and `PE-PASSROLE-DATA-PIPELINE` extend the PassRole
+pattern to services that execute attacker-supplied work (stacks, jobs, task
+definitions, notebook instances, pipelines) with a passed execution role.
+
+For every principal `P` and every role `R` (`P != R`) that is admin-equivalent,
+each rule checks:
+
+1. `P` may call `iam:PassRole` on `R.arn`;
+2. `P` may call every service action listed below on the service's account /
+   region wildcard resource;
+3. `R`'s trust policy lets the service principal assume `R`
+   (`service_can_assume`).
+
+| Rule | Service principal | Required service actions (resource) | Scenario |
+|------|-------------------|-------------------------------------|----------|
+| `PE-PASSROLE-CLOUDFORMATION` | `cloudformation.amazonaws.com` | `cloudformation:CreateStack` on `arn:aws:cloudformation:<region>:<account>:stack/*` | 133–135 |
+| `PE-PASSROLE-GLUE` | `glue.amazonaws.com` | `glue:CreateJob`, `glue:StartJobRun` on `arn:aws:glue:<region>:<account>:job/*` | 136–137 |
+| `PE-PASSROLE-ECS` | `ecs-tasks.amazonaws.com` | `ecs:RegisterTaskDefinition`, `ecs:RunTask` on `arn:aws:ecs:<region>:<account>:task-definition/*` | 138–139 |
+| `PE-PASSROLE-SAGEMAKER` | `sagemaker.amazonaws.com` | `sagemaker:CreateNotebookInstance`, `sagemaker:CreatePresignedNotebookInstanceUrl` on `arn:aws:sagemaker:<region>:<account>:notebook-instance/*` | 140–141 |
+| `PE-PASSROLE-DATA-PIPELINE` | `datapipeline.amazonaws.com` | `datapipeline:CreatePipeline`, `datapipeline:PutPipelineDefinition`, `datapipeline:ActivatePipeline` on `arn:aws:datapipeline:<region>:<account>:pipeline/*` | 142–143 |
+
+- A definite `DENY` in any step disqualifies the candidate; no `DENY` with at
+  least one `UNKNOWN` step yields an unconfirmed edge (scenario 139 for a
+  conditional ECS permission); all `ALLOW` yields a confirmed edge `P -> R`.
+- Like `PE-PASSROLE-LAMBDA` / `PE-PASSROLE-EC2`, only admin-equivalent target
+  roles are reported and self-PassRole (`P == R`) is skipped.
+
+### Known limitations of these rules
+
+- Existing service resources (stacks, jobs, task definitions, notebook
+  instances, pipelines) are not modeled; the rules check only the
+  work-creation actions on wildcard service resources. Policies scoped to named
+  resources or using different but equivalent service actions are not matched.
+- ECS requires `ecs:RegisterTaskDefinition` because existing task definitions
+  are not modeled; SageMaker requires both creation and presigned-URL
+  generation because the URL is how code is run in the notebook.
+- CloudFormation `UpdateStack` / change-set execution, Glue existing job runs,
+  ECS `StartTask`, SageMaker lifecycle configurations and Data Pipeline
+  existing pipelines are not modeled as alternate paths.
+- Other service-specific IAM conditions (for example
+  `iam:PassedToService`) are evaluated by the condition engine; without context
+  values they stay `UNKNOWN` → unconfirmed.
 
 ## Rule: `PE-UPDATE-FUNCTION-CODE`
 
@@ -306,14 +423,16 @@ admin-equivalent and is the execution role of at least one function in
 | # | Precondition | Checked with |
 |---|--------------|--------------|
 | 1 | `P` may replace `F`'s code | `evaluate(P, "lambda:UpdateFunctionCode", F.arn)` |
-| 2 | `P` may invoke `F` | `evaluate(P, "lambda:InvokeFunction", F.arn)` |
+| 2 | `F` is invoked: caller may invoke it, or it has an existing trigger | if `F.triggers` is non-empty: synthetic `Decision(ALLOW, "existing trigger(s) invoke the function: ...")` (no evidence); otherwise `evaluate(P, "lambda:InvokeFunction", F.arn)` |
 | 3 | `R` trusts `lambda.amazonaws.com` | `service_can_assume(R, "lambda.amazonaws.com")` |
 
-- All three steps `ALLOW` → confirmed edge `P -> R` with every step's evidence
+- All steps `ALLOW` → confirmed edge `P -> R` with every step's evidence
   (scenario 077 exact ARN, scenario 078 wildcard function ARN, scenario 085
-  role caller).
+  role caller; scenario 147 triggered function without caller
+  `lambda:InvokeFunction`, where step 2 is the synthetic trigger ALLOW).
 - Any step `DENY` → that function is disqualified for the pair (scenarios 079,
-  080, 081, 084, 086, 087).
+  080, 081, 084, 086, 087; scenario 148 explicit deny on update of a triggered
+  function).
 - If no function yields a confirmed chain, the first function in sorted name
   order with no `DENY` but at least one `UNKNOWN` step is reported as an
   unconfirmed edge `P -> R` (scenario 082 for a conditional update; scenario
@@ -335,10 +454,14 @@ whose code less-privileged principals can change.
 - Functions exist only in the snapshot's optional `functions` map; the function
   ARN is the path-less `arn:aws:lambda:<region>:<account>:function:<name>`.
   Versions, aliases, qualifiers and function URLs are not modeled.
-- Existing triggers and event sources are not modeled: the rule requires
-  `lambda:InvokeFunction`. A principal with only `lambda:UpdateFunctionCode`
-  on a function that is invoked by a trigger could escalate in AWS without that
-  permission; such cases are not flagged.
+- Triggers are represented only by an optional `triggers` list of names on
+  the function entry. When it is non-empty, the rule assumes the trigger will
+  invoke the replaced code (synthetic ALLOW step, empty evidence) and does not
+  require `lambda:InvokeFunction`; trigger names are not validated against real
+  event sources, and permissions/state of the trigger itself are not modeled.
+  When `triggers` is absent or empty and the caller lacks
+  `lambda:InvokeFunction`, the update-only principal is not flagged (scenario
+  079: a function with no known trigger).
 - Only admin-equivalent execution roles are reported; a non-privileged function
   role is not turned into a graph edge, so chains through it are not found by
   this rule.
@@ -379,8 +502,41 @@ that is admin-equivalent (sorted by principal ID):
   allows two); the rule assumes a free slot, like the five-version assumption
   for `PE-CREATE-POLICY-VERSION`.
 - Console credentials are handled by `PE-CREATE-LOGIN-PROFILE` /
-  `PE-UPDATE-LOGIN-PROFILE`; `iam:CreateServiceSpecificCredential` is not
-  modeled.
+  `PE-UPDATE-LOGIN-PROFILE`; service-specific credentials are handled by
+  `PE-CREATE-SERVICE-CREDENTIAL`.
+
+## Rule: `PE-CREATE-SERVICE-CREDENTIAL`
+
+"Create a service-specific credential for an admin-equivalent user."
+
+`iam:CreateServiceSpecificCredential` generates a username/password pair
+scoped to one AWS service (for example CodeCommit Git credentials) for an IAM
+user and returns the password to the caller at creation time. The rule follows
+the same credential-takeover model as `PE-CREATE-ACCESS-KEY`: for every
+principal `P` and every admin-equivalent IAM user `U` with `P != U`:
+
+| # | Precondition | Checked with |
+|---|--------------|--------------|
+| 1 | `P` may create a service-specific credential for `U` | `evaluate(P, "iam:CreateServiceSpecificCredential", U.arn)` |
+| 2 | The resulting credential acts as `U` (admin probe) | `evaluate(U, "*", "*")` on `U`'s identity policies |
+
+- `ALLOW` on both steps → confirmed edge `P -> user:U` (scenario 126); no
+  `DENY` with step 1 `UNKNOWN` → unconfirmed edge (scenario 127); explicit
+  `DENY` drops the candidate (scenario 128).
+- Self (`P == U`), non-admin targets, and targets blocked by a boundary are
+  handled exactly like `PE-CREATE-ACCESS-KEY` (the admin probe runs through
+  the evaluator).
+
+### Known limitations of this rule
+
+- Real service-specific credentials are scoped to the requested service (the
+  credential gives the target user's permissions for that service, not full IAM
+  administrator access). The snapshot does not model the requested service name
+  or existing service-specific credentials; the rule reports takeover of an
+  admin-equivalent target and the finding step description states that the
+  credential is scoped to the requested service.
+- Like `PE-CREATE-ACCESS-KEY`, only admin-equivalent target users are reported
+  and targeting the caller's own user is skipped.
 
 ## Rules: `PE-CREATE-LOGIN-PROFILE` and `PE-UPDATE-LOGIN-PROFILE`
 
@@ -457,10 +613,13 @@ reported as a source.
 - Single-account snapshots: cross-account trust exposure ("who outside the
   account can assume this role?") is not an edge; that is the separate `trust`
   analysis below.
-- Trust conditions are evaluated against an empty request context by the rules,
-  so any conditional trust statement (even one whose keys are supported) yields
-  `UNKNOWN` → unconfirmed chains. Rules do not synthesize caller context;
-  `trust` analysis does.
+- Trust and identity conditions are evaluated against the supplied context
+  (`--context` / `--context-file`), which is empty by default. Without a
+  matching context value a conditional trust statement whose keys are supported
+  yields `UNKNOWN` → unconfirmed chains; with the needed context keys the
+  assumption can become confirmed. Rules do not synthesize caller context from
+  the action itself (for example `aws:PrincipalArn` or `aws:PrincipalAccount`
+  are not auto-filled), so the caller must supply those keys explicitly.
 - `NotPrincipal`, `Federated` and `CanonicalUser` principals are not modeled.
 
 ## Rule: `PE-CREATE-POLICY-VERSION`
@@ -523,8 +682,11 @@ emitted and any principal that can assume `R` inherits the chain
   admin-equivalent permissions by itself.
 - Inline policies cannot be modified via `CreatePolicyVersion`; only managed
   policies are candidates.
-- Policy ARNs use the path-less form `arn:aws:iam::<account-id>:policy/<name>`;
-  paths in managed policy ARNs are not represented in the snapshot schema.
+- Policy ARNs use the policy's explicit `arn` when the snapshot entry carries
+  one (for example an imported policy); otherwise the path-less form
+  `arn:aws:iam::<account-id>:policy/<name>` is derived and paths in managed
+  policy ARNs are not represented. AWS-managed policies (ARN account segment
+  `aws`) are skipped because the AWS API does not allow mutating them.
 - When several policies are exploitable for the same source, only one witness
   edge/finding is reported.
 
@@ -586,8 +748,10 @@ that can assume `R` inherits the chain (`Q -> R -> admin-equivalent`, scenario
   `iam:DeletePolicyVersion` are not modeled.
 - Modifying (switching) a policy attached only to a different user without a
   way to assume that user is not reported as the caller's escalation.
-- Policy ARNs use the path-less form `arn:aws:iam::<account-id>:policy/<name>`;
-  paths in managed policy ARNs are not represented.
+- Policy ARNs use the policy's explicit `arn` when present, otherwise the
+  path-less form `arn:aws:iam::<account-id>:policy/<name>`; paths in managed
+  policy ARNs are not represented unless an explicit `arn` is supplied.
+  AWS-managed policies (ARN account segment `aws`) are skipped.
 - When several (policy, version) pairs are exploitable for the same source, only
   one witness edge/finding is reported.
 
@@ -643,10 +807,11 @@ a role can self-attach via `AttachRolePolicy` on its own ARN and emit
 
 - Only the three `Attach*Policy` actions are modeled, each on its respective
   resource ARN (user / group / role). `iam:PutUserPolicy`,
-  `iam:PutGroupPolicy` and `iam:PutRolePolicy` (inline policies) as well as
-  permissions-boundary attachment (`iam:PutUserPermissionsBoundary`,
-  `iam:PutRolePermissionsBoundary`, `iam:Delete*PermissionsBoundary`) are
-  separate future rules.
+  `iam:PutGroupPolicy` and `iam:PutRolePolicy` (inline policies) are handled
+  by `PE-PUT-POLICY`; permissions-boundary changes
+  (`iam:PutUserPermissionsBoundary`, `iam:PutRolePermissionsBoundary`,
+  `iam:Delete*PermissionsBoundary`) are handled by
+  `PE-MODIFY-PERMISSIONS-BOUNDARY`.
 - The attached policy is fixed to the AWS managed `AdministratorAccess`
   document; any other admin-granting managed policy is the same capability, so
   this is a sufficient witness and not a restriction on the attack.
@@ -704,15 +869,71 @@ that can assume `R` inherits the chain.
 ### Known limitations of this rule
 
 - Only the three `Put*Policy` actions are modeled, each on its respective
-  resource ARN (user / group / role). Permissions-boundary attachment
+  resource ARN (user / group / role). Permissions-boundary changes
   (`iam:PutUserPermissionsBoundary`, `iam:PutRolePermissionsBoundary`,
-  `iam:Delete*PermissionsBoundary`) is a separate future rule.
+  `iam:Delete*PermissionsBoundary`) are handled by
+  `PE-MODIFY-PERMISSIONS-BOUNDARY`.
 - The written document is fixed to a single `Allow * on *` inline policy; an
   attacker could write any document, so this is a sufficient witness.
 - Writing an inline policy on another user, or on a group the caller is not a
   member of, is not reported as the caller's escalation.
 - Policy ARNs use the path-less form `arn:aws:iam::<account-id>:<user|group|role>/<name>`;
   paths in ARNs are not represented in the snapshot schema.
+- When several candidates are exploitable for the same source, only one witness
+  edge/finding is reported.
+
+## Rule: `PE-MODIFY-PERMISSIONS-BOUNDARY`
+
+"Modify a permissions boundary to gain admin-equivalent permissions."
+
+A permission boundary caps the effective permissions of an IAM user or role.
+`iam:PutUserPermissionsBoundary` / `iam:PutRolePermissionsBoundary` replace the
+boundary, and `iam:DeleteUserPermissionsBoundary` /
+`iam:DeleteRolePermissionsBoundary` remove it. A principal that can replace a
+restrictive boundary with a permissive one (`Allow * on *`) or delete it gains
+the permissions its identity policies already grant without the cap.
+
+For every principal `P` (user or role), candidates:
+
+1. **Self-escalation** (only when `P` is not already admin-equivalent):
+   - a user `P` may call `iam:PutUserPermissionsBoundary` or
+     `iam:DeleteUserPermissionsBoundary` on its own ARN;
+   - a role `P` may call `iam:PutRolePermissionsBoundary` or
+     `iam:DeleteRolePermissionsBoundary` on its own ARN.
+   `Delete*` requires the caller to currently have a boundary.
+2. **Assumable role** `R` (`R != P`) that is not currently admin-equivalent:
+   `P` may call `iam:PutRolePermissionsBoundary` or
+   `iam:DeleteRolePermissionsBoundary` on `R`'s ARN, `P`'s identity policy
+   allows `sts:AssumeRole` on `R.arn`, and `R`'s trust policy allows `P`.
+   `Delete*` requires `R` to currently have a boundary.
+
+For each candidate the boundary action is evaluated first, then the affected
+principal is probed for `*` on `*` in the post-change state: boundary replaced
+by a synthetic permissive policy (`Allow * on *`, `Sid: PermissiveBoundary`)
+for `Put*`, or `boundary=None` for `Delete*`. Explicit denies in identity
+policies and other restrictions still apply, and a post-change `DENY`
+disqualifies the candidate (scenario 132: removing the boundary does not grant
+permissions the identity policy lacks).
+
+- Steps for self-escalation: (1) boundary action on the principal's ARN,
+  (2) post-change `*` on `*` probe. Steps for assumable roles add (3) identity
+  allow for `sts:AssumeRole` and (4) trust allow.
+- All steps `ALLOW` → confirmed edge `P -> admin-equivalent` (scenarios 129
+  PutUser self, 130 DeleteRole self, 131 PutRole assumable); no `DENY` with at
+  least one `UNKNOWN` → unconfirmed edge.
+- One witness per source principal: self-escalation candidates come before
+  assumable-role candidates; the first confirmed candidate is emitted, otherwise
+  the first unconfirmed one.
+
+### Known limitations of this rule
+
+- Cross-user targets are not modeled: changing another user's boundary does not
+  let the caller act as that user. It is covered indirectly when the target
+  user itself has a self-escalation edge.
+- `Put*PermissionsBoundary` is modeled with a permissive `Allow * on *`
+  boundary; the actual document an attacker writes is not enumerated.
+- Boundary policies themselves are inline documents in the snapshot; managed
+  policy ARNs cannot be referenced as boundaries in the snapshot schema.
 - When several candidates are exploitable for the same source, only one witness
   edge/finding is reported.
 
@@ -879,12 +1100,70 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
 - `target` is the target principal ID (`user:...` / `role:...`) or the virtual
   node `admin-equivalent` for self-escalation findings; `path` lists the node
   IDs in order and ends with `admin-equivalent` in that case.
+- `context` (optional) — present in the JSON report only when a non-empty
+  condition context was supplied via `--context` / `--context-file`, as a
+  sorted object mapping condition keys to their supplied values.
 - `text` — human-readable (default).
-- `json` — machine-readable, used by tests and the future benchmark harness.
+- `json` — machine-readable, used by tests and the benchmark harness.
 - `mermaid` — `flowchart LR` of findings (confirmed edges solid, unconfirmed
   dashed).
 - `--fail-on-finding` exits with code 2 when `summary.findings > 0` (useful in
-  CI). Invalid input exits with code 1.
+  CI). Invalid input (including malformed context arguments) exits with code 1.
+
+## AWS export import (`import` / `convert`)
+
+```bash
+python -m iam_pe import <export.json> [-o snapshot.json] [--name NAME]
+    [--account-id 123456789012] [--region us-east-1]
+```
+
+`aws_import.convert_authorization_details(data, *, name, region="us-east-1",
+account_id=None)` converts the JSON returned by the offline AWS CLI command
+`aws iam get-account-authorization-details` into an `iam-pe.snapshot/v1`
+document and returns `(snapshot, warnings)`; malformed input raises
+`AuthorizationDetailsError`. The CLI prints warnings to stderr, writes the
+snapshot to stdout unless `-o PATH` is given, and exits 1 with `error:` on
+failure.
+
+Mapping:
+
+- `UserDetailList` → `users` (inline policies, attached managed policies, group
+  memberships, `PermissionsBoundary` inlined as the user's `boundary`
+  document); `GroupDetailList` → `groups`; `RoleDetailList` → `roles`
+  (`AssumeRolePolicyDocument` → `trust_policy`, inline/attached policies,
+  boundary). Policy documents may be objects, JSON strings or URL-encoded JSON
+  strings.
+- `Policies` → `managed_policies` with full `PolicyVersionList` history,
+  `DefaultVersionId` (falling back to `IsDefaultVersion`/single version) and
+  the real policy `arn`. Policy names that collide (for example AWS-managed
+  `ReadOnlyAccess` and a customer-managed `ReadOnlyAccess`, or path-qualified
+  duplicates) are disambiguated as `Name#2`, `Name#3`, … while each policy's
+  real ARN is preserved in its entry.
+- `InstanceProfileList` on each role → `instance_profiles` (profile name →
+  role name, with duplicate/malformed entries warned about). The
+  `instance_profiles` key is always emitted (possibly `{}`), so imported
+  snapshots use strict instance-profile checks in `PE-PASSROLE-EC2`.
+- Account ID is detected from ARNs; missing or multiple detected account IDs
+  are an error unless `--account-id` is supplied. A supplied ID that differs
+  from ARNs in the input produces a warning. Region defaults to `us-east-1`
+  (authorization details are global; region is used only for region-scoped ARNs
+  probed by rules).
+
+Warnings (non-fatal):
+
+- login profiles do not exist in the export, so every imported user defaults to
+  `login_profile: false`; login-profile rules should be treated as advisory on
+  imported snapshots until the flag is filled in manually;
+- Lambda functions do not exist in the export, so `functions` is empty
+  (`PE-UPDATE-FUNCTION-CODE` and trigger modeling cannot run);
+- attachments or permission boundaries referencing policy ARNs missing from
+  `Policies` are skipped with a warning;
+- a group referenced by a user but missing from `GroupDetailList` gets an empty
+  stub group plus a warning;
+- `IsTruncated: true` produces an incomplete-export warning; malformed or
+  duplicate instance-profile entries are skipped with warnings;
+- `DefaultVersionId` disagreeing with `IsDefaultVersion` produces a warning
+  and uses `DefaultVersionId`.
 
 ## Trust / external exposure analysis (`trust` command)
 
@@ -973,10 +1252,13 @@ report):
   citation when a scenario is transcribed from a public technique write-up
   (e.g. Hacking The Cloud, CloudGoat write-ups).
 - **Tests:** `tests/test_corpus.py` checks that the analyzer's confirmed paths
-  and unconfirmed flag match `expected.json` for every scenario.
+  and unconfirmed flag match `expected.json` for every scenario (001–148).
   `tests/test_trust_corpus.py` checks the `trust` block (role, exposure,
   restrictions, advisories, services) for the trust-exposure scenarios
-  (010–018).
+  (010–018). `tests/test_aws_import.py` round-trips corpus snapshots through
+  the AWS export importer and checks the analysis is unchanged for scenarios
+  whose semantics the export can express (skipping Lambda functions, login
+  profiles, and legacy EC2 snapshots without explicit instance profiles).
 
 ## Benchmark methodology and measured results
 
@@ -1013,28 +1295,32 @@ Rules:
 - Per-scenario results are read as: does the scenario's ground truth fall
   within the question the tool asks? If not, the cell is `not_applicable`.
 
-Measured 2026-12-24 with Cloudsplaining 0.9.1 and Principal Mapper
-(`principalmapper`) 1.1.5 on all 125 scenarios (details, raw output and
+Measured 2026-12-26 with Cloudsplaining 0.9.1 and Principal Mapper
+(`principalmapper`) 1.1.5 on all 148 scenarios (details, raw output and
 per-scenario analysis in `benchmark/results.md` and `benchmark/README.md`):
 
 | Ground truth (n) | Cloudsplaining: flagged / not | Cloudsplaining `-aR`: flagged / not | PMapper: flagged / not |
 |------------------|-------------------------------|-------------------------------------|------------------------|
-| `confirmed` (48) | 29 / 19 | 34 / 14 | 33 / 15 |
-| `none` (56) | 37 / 19 | 37 / 19 | 11 / 45 |
-| `unconfirmed-only` (12) | 8 / 4 | 8 / 4 | 1 / 11 |
+| `confirmed` (60) | 41 / 19 | 46 / 14 | 38 / 22 |
+| `none` (65) | 45 / 20 | 45 / 20 | 12 / 53 |
+| `unconfirmed-only` (14) | 10 / 4 | 10 / 4 | 1 / 13 |
 | `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
 
 Differences are attributed to the question/target and modeling choices:
 Cloudsplaining scans policy documents (flagging already-admin targets'
 policies and unconstrained policies neutralized by denies or boundaries, while
 missing resource-scoped escalation permissions, including the login-profile
-caller policies in scenarios 115–125), and PMapper's graph analysis differs on
-cross-principal policy modification, `iam:AddUserToGroup`,
-`iam:SetDefaultPolicyVersion`, `iam:UpdateLoginProfile` and the create-login
-profile precondition, permission boundaries, UpdateAssumeRolePolicy
-preconditions, UpdateFunctionCode without `lambda:InvokeFunction`, and literal
-`*` resource probes for EC2/Lambda creation. IAM Access Analyzer is compared in
-the trust/external-access table only and was not run.
+caller policies in scenarios 115–125 and the new-rule caller policies in
+126–148), and PMapper's graph analysis differs on cross-principal policy
+modification, `iam:AddUserToGroup`, `iam:SetDefaultPolicyVersion`,
+`iam:UpdateLoginProfile` with missing login-profile data,
+`iam:CreateServiceSpecificCredential`, self permission-boundary modification,
+the service PassRole chains outside the offline probe, permission-boundary
+blindness, UpdateAssumeRolePolicy preconditions, UpdateFunctionCode without
+examining Lambda triggers, literal `*` resource probes for EC2/Lambda creation,
+and empty-`InstanceProfileList` EC2 profile checks (scenario 146). IAM Access
+Analyzer is compared in the trust/external-access table only and was not run.
+There were no tool error verdicts in the final run.
 
 ## Roadmap
 
@@ -1065,11 +1351,18 @@ the trust/external-access table only and was not run.
    105–114, pre-implementation commit `12fcb94`, with version-history schema),
    `iam:CreateLoginProfile` / `iam:UpdateLoginProfile`
    (`PE-CREATE-LOGIN-PROFILE` / `PE-UPDATE-LOGIN-PROFILE`, scenarios 115–125,
-   pre-implementation commit `6bc7bbd`, with `login_profile` schema)~~ Done.
-   Remaining: `iam:CreateServiceSpecificCredential`, permission-boundary
-   modification (`iam:PutUserPermissionsBoundary` etc.), and additional
-   service-specific chains.
-6. Conditions on demand: implement operators as scenarios require them.
+   pre-implementation commit `6bc7bbd`, with `login_profile` schema),
+   `iam:CreateServiceSpecificCredential` (`PE-CREATE-SERVICE-CREDENTIAL`,
+   scenarios 126–128), permissions-boundary modification
+   (`PE-MODIFY-PERMISSIONS-BOUNDARY`, scenarios 129–132), PassRole service
+   chains for CloudFormation / Glue / ECS / SageMaker / Data Pipeline
+   (scenarios 133–143), strict EC2 instance profiles (scenarios 144–146) and
+   Lambda trigger invocation (scenarios 147–148).~~ Done.
+6. ~~Conditions on demand: implement string/ARN/Bool/Null, numeric, date and IP
+   operators, set operators (`ForAnyValue:` / `ForAllValues:`), `...IfExists`
+   modifiers, and a CLI condition context (`--context` / `--context-file`).~~
+   Done. ~~AWS export importer (`import` / `convert`) with offline warnings.~~
+   Done.
 7. ~~Benchmark harness + results (Cloudsplaining and PMapper offline, IAM
    Access Analyzer table only).~~ Done.
 8. ~~README with measured results only.~~ Done.

@@ -27,7 +27,13 @@ from typing import Any
 
 CREATED = "2026-01-01T00:00:00Z"
 
-KIND_PREFIX = {"user": "AIDA", "group": "AGPA", "role": "AROA", "policy": "ANPA"}
+KIND_PREFIX = {
+    "user": "AIDA",
+    "group": "AGPA",
+    "role": "AROA",
+    "policy": "ANPA",
+    "instance_profile": "AIPA",
+}
 
 
 def _synthetic_id(kind: str, key: str) -> str:
@@ -177,6 +183,39 @@ def convert_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
+    instance_profiles = snapshot.get("instance_profiles") or {}
+
+    def _profiles_for_role(role_name: str, role_arn: str) -> list[dict[str, Any]]:
+        profiles: list[dict[str, Any]] = []
+        for profile_name in sorted(instance_profiles):
+            profile_def = instance_profiles[profile_name]
+            if isinstance(profile_def, dict):
+                profile_role = profile_def.get("role")
+            else:
+                profile_role = profile_def
+            if profile_role != role_name:
+                continue
+            profile_arn = f"arn:aws:iam::{account_id}:instance-profile/{profile_name}"
+            profiles.append(
+                {
+                    "Path": "/",
+                    "InstanceProfileName": profile_name,
+                    "InstanceProfileId": _synthetic_id("instance_profile", profile_arn),
+                    "Arn": profile_arn,
+                    "CreateDate": CREATED,
+                    "Roles": [
+                        {
+                            "Path": "/",
+                            "RoleName": role_name,
+                            "RoleId": _synthetic_id("role", role_arn),
+                            "Arn": role_arn,
+                            "CreateDate": CREATED,
+                        }
+                    ],
+                }
+            )
+        return profiles
+
     role_details: list[dict[str, Any]] = []
     for role_name in sorted(roles):
         definition = roles[role_name]
@@ -187,8 +226,12 @@ def convert_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
             "RoleId": _synthetic_id("role", arn),
             "Arn": arn,
             "CreateDate": CREATED,
-            "AssumeRolePolicyDocument": definition.get("trust_policy"),
-            "InstanceProfileList": [],
+            # A snapshot role without a trust_policy has no trust document;
+            # real authorization details always carry an AssumeRolePolicyDocument,
+            # and PMapper rejects a role whose document is null or absent.
+            "AssumeRolePolicyDocument": definition.get("trust_policy")
+            or {"Version": "2012-10-17", "Statement": []},
+            "InstanceProfileList": _profiles_for_role(role_name, arn),
             "RolePolicyList": _inline_list(definition.get("inline_policies")),
             "AttachedManagedPolicies": [
                 _policy_ref(account_id, name)

@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreateServiceSpecificCredential explicit-deny scenario; no escalation because the DENY wins."
+}

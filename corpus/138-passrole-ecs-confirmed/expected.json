@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:ecs-admin",
+      "rule": "PE-PASSROLE-ECS",
+      "path": [
+        "user:alice",
+        "role:ecs-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Scenario 138-passrole-ecs-confirmed; see 138-passrole-ecs-confirmed/README.md and corpus/INDEX.md."
+}

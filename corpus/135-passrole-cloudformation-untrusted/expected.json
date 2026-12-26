@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CloudFormation chain blocked: role does not trust cloudformation.amazonaws.com."
+}

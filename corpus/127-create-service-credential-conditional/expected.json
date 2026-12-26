@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": true,
+  "provenance": "original",
+  "notes": "CreateServiceSpecificCredential with an unresolved aws:PrincipalTag/team condition; unconfirmed chain."
+}

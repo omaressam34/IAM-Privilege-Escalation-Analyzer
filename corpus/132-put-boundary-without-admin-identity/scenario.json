@@ -1,0 +1,52 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "132-put-boundary-without-admin-identity",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {
+    "alice": {
+      "inline_policies": {
+        "p": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "iam:PutUserPermissionsBoundary",
+              "Resource": "arn:aws:iam::111122223333:user/alice",
+              "Sid": "PutBoundary"
+            },
+            {
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": "*",
+              "Sid": "ReadBucket"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "groups": [],
+      "boundary": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "iam:PutUserPermissionsBoundary",
+            "Resource": "arn:aws:iam::111122223333:user/alice",
+            "Sid": "BoundaryAllowsPut"
+          },
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*",
+            "Sid": "BoundaryReads"
+          }
+        ]
+      }
+    }
+  },
+  "groups": {},
+  "roles": {},
+  "managed_policies": {},
+  "functions": {}
+}

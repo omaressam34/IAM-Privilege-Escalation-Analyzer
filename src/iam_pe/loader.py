@@ -7,7 +7,16 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from .models import Account, Group, LambdaFunction, ManagedPolicy, PolicyDocument, Principal, Statement
+from .models import (
+    Account,
+    Group,
+    InstanceProfile,
+    LambdaFunction,
+    ManagedPolicy,
+    PolicyDocument,
+    Principal,
+    Statement,
+)
 
 SNAPSHOT_SCHEMA = "iam-pe.snapshot/v1"
 
@@ -185,6 +194,9 @@ def _parse_managed_policy(name: str, raw: Any, where: str) -> ManagedPolicy:
             raise SnapshotError(f"{where}: 'default_version' must be a non-empty string")
         if default_version not in versions_raw:
             raise SnapshotError(f"{where}: default_version {default_version!r} is not in 'versions'")
+        arn = raw.get("arn")
+        if arn is not None and (not isinstance(arn, str) or not arn):
+            raise SnapshotError(f"{where}: 'arn' must be a non-empty string when present")
         versions: dict[str, PolicyDocument] = {}
         for version_id, doc in versions_raw.items():
             if not isinstance(version_id, str) or not version_id:
@@ -193,7 +205,9 @@ def _parse_managed_policy(name: str, raw: Any, where: str) -> ManagedPolicy:
             # Every version is referenced by the policy's canonical name in
             # evaluation evidence; the version ID is carried by the map key.
             versions[version_id] = replace(parsed, name=f"managed:{name}")
-        return ManagedPolicy(name=name, default_version=default_version, versions=versions)
+        return ManagedPolicy(
+            name=name, default_version=default_version, versions=versions, arn=arn
+        )
     document = parse_policy(raw, f"managed:{name}")
     return ManagedPolicy(name=name, default_version="v1", versions={"v1": document})
 
@@ -284,9 +298,39 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
         role_id = f"role:{role_name}"
         if role_id not in principals:
             raise SnapshotError(f"{where}: references unknown role {role_name!r}")
+        triggers_raw = function_def.get("triggers", [])
+        if not isinstance(triggers_raw, list) or not all(
+            isinstance(item, str) and item for item in triggers_raw
+        ):
+            raise SnapshotError(f"{where}: 'triggers' must be a list of non-empty strings")
         functions[function_name] = LambdaFunction(
             name=function_name,
             arn=f"arn:aws:lambda:{data['region']}:{account_id}:function:{function_name}",
+            role_id=role_id,
+            triggers=tuple(triggers_raw),
+        )
+
+    profiles_present = "instance_profiles" in data
+    profiles_raw = data.get("instance_profiles") or {}
+    if not isinstance(profiles_raw, dict):
+        raise SnapshotError(f"{source}: 'instance_profiles' must be an object")
+    instance_profiles: dict[str, InstanceProfile] = {}
+    for profile_name, profile_def in profiles_raw.items():
+        where = f"{source}: instance profile {profile_name!r}"
+        if isinstance(profile_def, str):
+            role_name = profile_def
+        elif isinstance(profile_def, dict):
+            role_name = profile_def.get("role")
+            if not isinstance(role_name, str) or not role_name:
+                raise SnapshotError(f"{where}: 'role' must be a non-empty string")
+        else:
+            raise SnapshotError(f"{where}: expected a role name or an object with 'role'")
+        role_id = f"role:{role_name}"
+        if role_id not in principals:
+            raise SnapshotError(f"{where}: references unknown role {role_name!r}")
+        instance_profiles[profile_name] = InstanceProfile(
+            name=profile_name,
+            arn=f"arn:aws:iam::{account_id}:instance-profile/{profile_name}",
             role_id=role_id,
         )
 
@@ -299,4 +343,6 @@ def parse_snapshot(data: Any, *, source: str = "<snapshot>") -> Account:
         groups=groups,
         functions=functions,
         managed_policies=managed_models,
+        instance_profiles=instance_profiles,
+        instance_profiles_present=profiles_present,
     )

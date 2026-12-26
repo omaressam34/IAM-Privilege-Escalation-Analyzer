@@ -28,6 +28,7 @@ confirmed candidates are preferred over unconfirmed ones.
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any, Mapping
 
 from ..evaluator import Effect, evaluate, principal_can_assume
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
@@ -48,6 +49,8 @@ Candidate = tuple[bool, tuple[Step, ...]]
 
 
 def _policy_arn(account: Account, policy: ManagedPolicy) -> str:
+    if policy.arn is not None:
+        return policy.arn
     return f"arn:aws:iam::{account.account_id}:policy/{policy.name}"
 
 
@@ -80,7 +83,9 @@ class SetDefaultPolicyVersionRule:
     severity = RULE_SEVERITY
     remediation = RULE_REMEDIATION
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         policies = sorted(account.managed_policies.values(), key=lambda policy: policy.name)
         roles = sorted(
@@ -91,6 +96,9 @@ class SetDefaultPolicyVersionRule:
         for principal in sorted(account.principals.values(), key=lambda item: item.id):
             candidates: list[Candidate] = []
             for policy in policies:
+                if policy.is_aws_managed:
+                    # AWS managed policies do not allow SetDefaultPolicyVersion.
+                    continue
                 non_default_versions = sorted(
                     (version_id, doc)
                     for version_id, doc in policy.versions.items()
@@ -104,7 +112,7 @@ class SetDefaultPolicyVersionRule:
                 if attachment is not None:
                     for version_id, version_doc in non_default_versions:
                         candidate = self._self_candidate(
-                            account, principal, policy, attachment, arn, version_id, version_doc
+                            account, principal, policy, attachment, arn, version_id, version_doc, context
                         )
                         if candidate is not None:
                             candidates.append(candidate)
@@ -114,7 +122,7 @@ class SetDefaultPolicyVersionRule:
                         continue
                     for version_id, version_doc in non_default_versions:
                         candidate = self._role_candidate(
-                            account, principal, role, policy, arn, version_id, version_doc
+                            account, principal, role, policy, arn, version_id, version_doc, context
                         )
                         if candidate is not None:
                             candidates.append(candidate)
@@ -150,12 +158,13 @@ class SetDefaultPolicyVersionRule:
         arn: str,
         version_id: str,
         version_doc: PolicyDocument,
+        context: Mapping[str, Any] | None = None,
     ) -> Candidate | None:
-        switch = evaluate(account, principal, "iam:SetDefaultPolicyVersion", arn)
+        switch = evaluate(account, principal, "iam:SetDefaultPolicyVersion", arn, context)
         if switch.effect is Effect.DENY:
             return None
         escalated = _with_version(principal, policy, version_doc)
-        post = evaluate(account, escalated, ADMIN_ACTION, ADMIN_RESOURCE)
+        post = evaluate(account, escalated, ADMIN_ACTION, ADMIN_RESOURCE, context)
         if post.effect is Effect.DENY:
             return None
         via = "attached directly" if attachment == "direct" else "attached through a group"
@@ -190,18 +199,19 @@ class SetDefaultPolicyVersionRule:
         arn: str,
         version_id: str,
         version_doc: PolicyDocument,
+        context: Mapping[str, Any] | None = None,
     ) -> Candidate | None:
-        switch = evaluate(account, principal, "iam:SetDefaultPolicyVersion", arn)
+        switch = evaluate(account, principal, "iam:SetDefaultPolicyVersion", arn, context)
         if switch.effect is Effect.DENY:
             return None
         escalated_role = _with_version(role, policy, version_doc)
-        post = evaluate(account, escalated_role, ADMIN_ACTION, ADMIN_RESOURCE)
+        post = evaluate(account, escalated_role, ADMIN_ACTION, ADMIN_RESOURCE, context)
         if post.effect is Effect.DENY:
             return None
-        identity_assume = evaluate(account, principal, "sts:AssumeRole", role.arn)
+        identity_assume = evaluate(account, principal, "sts:AssumeRole", role.arn, context)
         if identity_assume.effect is Effect.DENY:
             return None
-        trust = principal_can_assume(account, role, principal)
+        trust = principal_can_assume(account, role, principal, context)
         if trust.effect is Effect.DENY:
             return None
         steps = (

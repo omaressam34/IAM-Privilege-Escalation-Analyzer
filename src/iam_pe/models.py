@@ -73,7 +73,23 @@ class Group:
 
 @dataclass
 class LambdaFunction:
-    """A Lambda function in the snapshot and the role it executes as."""
+    """A Lambda function in the snapshot and the role it executes as.
+
+    ``triggers`` lists event sources that invoke the function without the
+    caller needing ``lambda:InvokeFunction`` (for example an EventBridge rule or
+    an S3 notification). Non-empty means an attacker who can replace the
+    function code can wait for the next invocation.
+    """
+
+    name: str
+    arn: str
+    role_id: str
+    triggers: tuple[str, ...] = ()
+
+
+@dataclass
+class InstanceProfile:
+    """An EC2 instance profile and the role it contains."""
 
     name: str
     arn: str
@@ -82,21 +98,32 @@ class LambdaFunction:
 
 @dataclass
 class ManagedPolicy:
-    """A customer managed policy and its version history.
+    """A managed policy and its version history.
 
     ``versions`` maps version IDs to parsed documents. ``document`` is the
     current default version's document, used wherever a single policy document
     is needed (principal and group attachments, evaluation). A single-document
-    snapshot entry is shorthand for one ``v1`` version.
+    snapshot entry is shorthand for one ``v1`` version. ``arn`` optionally
+    carries the policy's real ARN (for example from an AWS authorization-details
+    import); when absent, rules derive ``arn:aws:iam::<account>:policy/<name>``.
     """
 
     name: str
     default_version: str
     versions: dict[str, PolicyDocument]
+    arn: str | None = None
 
     @property
     def document(self) -> PolicyDocument:
         return self.versions[self.default_version]
+
+    @property
+    def is_aws_managed(self) -> bool:
+        if self.arn is None:
+            return False
+        # arn:aws:iam::aws:policy/... (including aws-cn / aws-us-gov partitions)
+        parts = self.arn.split(":", 5)
+        return len(parts) == 6 and parts[2] == "iam" and parts[4] == "aws"
 
 
 @dataclass
@@ -109,3 +136,9 @@ class Account:
     groups: dict[str, Group] = field(default_factory=dict)
     functions: dict[str, LambdaFunction] = field(default_factory=dict)
     managed_policies: dict[str, ManagedPolicy] = field(default_factory=dict)
+    instance_profiles: dict[str, InstanceProfile] = field(default_factory=dict)
+    # True when the snapshot explicitly carries the ``instance_profiles`` key
+    # (including an empty object). Imported snapshots always set it, enabling
+    # strict instance-profile checks in PE-PASSROLE-EC2. Hand-written snapshots
+    # without the key keep the legacy assumption that a profile is available.
+    instance_profiles_present: bool = False

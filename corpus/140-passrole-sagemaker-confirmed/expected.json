@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:sagemaker-admin",
+      "rule": "PE-PASSROLE-SAGEMAKER",
+      "path": [
+        "user:alice",
+        "role:sagemaker-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Scenario 140-passrole-sagemaker-confirmed; see 140-passrole-sagemaker-confirmed/README.md and corpus/INDEX.md."
+}

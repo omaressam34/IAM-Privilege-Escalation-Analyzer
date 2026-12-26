@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Lambda trigger chain blocked: explicit Deny on UpdateFunctionCode."
+}

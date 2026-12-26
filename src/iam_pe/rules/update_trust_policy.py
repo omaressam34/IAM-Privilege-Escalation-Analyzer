@@ -26,6 +26,8 @@ unconfirmed edge.
 
 from __future__ import annotations
 
+from typing import Any, Mapping
+
 from ..evaluator import Decision, Effect, evaluate, principal_can_assume
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
 from ..models import Account, Principal
@@ -46,7 +48,9 @@ class UpdateTrustPolicyRule:
     severity = RULE_SEVERITY
     remediation = RULE_REMEDIATION
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         roles = sorted(
             (principal for principal in account.principals.values() if principal.kind == "role"),
@@ -56,10 +60,10 @@ class UpdateTrustPolicyRule:
             for role in roles:
                 if role.id == principal.id:
                     continue
-                if principal_can_assume(account, role, principal).effect is Effect.ALLOW:
+                if principal_can_assume(account, role, principal, context).effect is Effect.ALLOW:
                     # The current trust policy already allows the caller; PE-ASSUME-ROLE covers it.
                     continue
-                steps = self._steps(account, principal, role)
+                steps = self._steps(account, principal, role, context)
                 if any(step.decision.effect is Effect.DENY for step in steps):
                     continue
                 if all(step.decision.allowed for step in steps):
@@ -80,18 +84,24 @@ class UpdateTrustPolicyRule:
                     )
         return result
 
-    def _steps(self, account: Account, principal: Principal, role: Principal) -> tuple[Step, ...]:
+    def _steps(
+        self,
+        account: Account,
+        principal: Principal,
+        role: Principal,
+        context: Mapping[str, Any] | None = None,
+    ) -> tuple[Step, ...]:
         return (
             Step(
                 action="iam:UpdateAssumeRolePolicy",
                 resource=role.arn,
-                decision=evaluate(account, principal, "iam:UpdateAssumeRolePolicy", role.arn),
+                decision=evaluate(account, principal, "iam:UpdateAssumeRolePolicy", role.arn, context),
                 description=f"Rewrite the trust policy of {role.id} to allow {principal.id} to assume it",
             ),
             Step(
                 action="sts:AssumeRole",
                 resource=role.arn,
-                decision=evaluate(account, principal, "sts:AssumeRole", role.arn),
+                decision=evaluate(account, principal, "sts:AssumeRole", role.arn, context),
                 description=f"{principal.id} is allowed by identity policy to call sts:AssumeRole on {role.id}",
             ),
             Step(

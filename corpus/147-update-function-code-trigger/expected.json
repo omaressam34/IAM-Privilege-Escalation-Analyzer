@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:lambda-admin",
+      "rule": "PE-UPDATE-FUNCTION-CODE",
+      "path": [
+        "user:alice",
+        "role:lambda-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Scenario 147-update-function-code-trigger; see 147-update-function-code-trigger/README.md and corpus/INDEX.md."
+}

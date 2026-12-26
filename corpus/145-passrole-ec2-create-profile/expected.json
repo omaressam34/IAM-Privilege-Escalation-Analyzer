@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:ec2-admin",
+      "rule": "PE-PASSROLE-EC2",
+      "path": [
+        "user:alice",
+        "role:ec2-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Scenario 145-passrole-ec2-create-profile; see 145-passrole-ec2-create-profile/README.md and corpus/INDEX.md."
+}

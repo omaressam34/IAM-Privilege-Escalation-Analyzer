@@ -1,0 +1,56 @@
+{
+  "schema": "iam-pe.snapshot/v1",
+  "name": "130-delete-role-boundary-self",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "users": {},
+  "groups": {},
+  "roles": {
+    "ops-role": {
+      "inline_policies": {
+        "modify": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "iam:DeleteRolePermissionsBoundary",
+              "Resource": "arn:aws:iam::111122223333:role/ops-role",
+              "Sid": "DeleteBoundary"
+            }
+          ]
+        },
+        "admin-full": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "FullAccess",
+              "Effect": "Allow",
+              "Action": "*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "managed_policies": [],
+      "boundary": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "iam:DeleteRolePermissionsBoundary",
+            "Resource": "arn:aws:iam::111122223333:role/ops-role",
+            "Sid": "BoundaryAllowsDelete"
+          },
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*",
+            "Sid": "BoundaryReads"
+          }
+        ]
+      }
+    }
+  },
+  "managed_policies": {},
+  "functions": {}
+}

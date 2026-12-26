@@ -9,6 +9,7 @@ The source describes the technique as: with `iam:PassRole` and `ec2:RunInstances
 Transcription into the snapshot format:
 
 - `role/ec2-admin` is admin-equivalent and trusts `ec2.amazonaws.com`.
-- `user/erin` may `iam:PassRole` on `ec2-admin`'s ARN and `ec2:RunInstances` on the account/region instance resource ARN `arn:aws:ec2:us-east-1:111122223333:instance/*` (the snapshot schema does not model an existing instance profile; see the rule's documented limitation).
+- `user/erin` may `iam:PassRole` on `ec2-admin`'s ARN and `ec2:RunInstances` on the account/region instance resource ARN `arn:aws:ec2:us-east-1:111122223333:instance/*`.
+- The snapshot lists an existing instance profile for the role: `"instance_profiles": {"ec2-admin-profile": "ec2-admin"}`, matching the source's requirement that "the instance profile must already exist".
 
 Role and user names and the concrete resource ARNs are illustrative instances of the source's technique.

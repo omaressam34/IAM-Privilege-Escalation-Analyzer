@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Mapping, Protocol
 
 from ..graph import RuleResult
 from ..models import Account
@@ -14,4 +14,6 @@ class Rule(Protocol):
     severity: str
     remediation: str
 
-    def evaluate(self, account: Account) -> RuleResult: ...
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult: ...

@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:datapipeline-admin",
+      "rule": "PE-PASSROLE-DATA-PIPELINE",
+      "path": [
+        "user:alice",
+        "role:datapipeline-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Scenario 142-passrole-datapipeline-confirmed; see 142-passrole-datapipeline-confirmed/README.md and corpus/INDEX.md."
+}

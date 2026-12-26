@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "user:admin-user",
+      "rule": "PE-CREATE-SERVICE-CREDENTIAL",
+      "path": [
+        "user:alice",
+        "user:admin-user"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "CreateServiceSpecificCredential for an admin-equivalent target user; see 126-create-service-credential-admin/README.md."
+}

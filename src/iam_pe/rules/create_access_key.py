@@ -20,6 +20,8 @@ maximum of two access keys is not modeled in the snapshot.
 
 from __future__ import annotations
 
+from typing import Any, Mapping
+
 from ..evaluator import Effect, evaluate
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
 from ..models import Account, Principal
@@ -41,7 +43,9 @@ class CreateAccessKeyRule:
     severity = RULE_SEVERITY
     remediation = RULE_REMEDIATION
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         users = sorted(
             (principal for principal in account.principals.values() if principal.kind == "user"),
@@ -51,9 +55,9 @@ class CreateAccessKeyRule:
             for user in users:
                 if user.id == principal.id:
                     continue
-                if not is_privileged(account, user):
+                if not is_privileged(account, user, context):
                     continue
-                steps = self._steps(account, principal, user)
+                steps = self._steps(account, principal, user, context)
                 if any(step.decision.effect is Effect.DENY for step in steps):
                     continue
                 if all(step.decision.allowed for step in steps):
@@ -74,18 +78,24 @@ class CreateAccessKeyRule:
                     )
         return result
 
-    def _steps(self, account: Account, principal: Principal, user: Principal) -> tuple[Step, ...]:
+    def _steps(
+        self,
+        account: Account,
+        principal: Principal,
+        user: Principal,
+        context: Mapping[str, Any] | None,
+    ) -> tuple[Step, ...]:
         return (
             Step(
                 action="iam:CreateAccessKey",
                 resource=user.arn,
-                decision=evaluate(account, principal, "iam:CreateAccessKey", user.arn),
+                decision=evaluate(account, principal, "iam:CreateAccessKey", user.arn, context),
                 description=f"Create a new access key for {user.id}",
             ),
             Step(
                 action=ADMIN_ACTION,
                 resource=ADMIN_RESOURCE,
-                decision=evaluate(account, user, ADMIN_ACTION, ADMIN_RESOURCE),
+                decision=evaluate(account, user, ADMIN_ACTION, ADMIN_RESOURCE, context),
                 description=(
                     f"Use the created access key to act as {user.id}, which is admin-equivalent"
                 ),

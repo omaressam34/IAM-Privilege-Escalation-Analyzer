@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from . import __version__
 from .graph import Path, Step, UnconfirmedEdge
@@ -36,6 +36,8 @@ def build_report(
     scenario: str,
     paths: Sequence[Path],
     unconfirmed: Sequence[UnconfirmedEdge] = (),
+    *,
+    context: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     findings: list[dict[str, Any]] = []
     for index, path in enumerate(paths, start=1):
@@ -68,7 +70,7 @@ def build_report(
             }
         )
 
-    return {
+    report: dict[str, Any] = {
         "schema": REPORT_SCHEMA,
         "tool": "iam-pe",
         "tool_version": __version__,
@@ -77,6 +79,9 @@ def build_report(
         "unconfirmed": unconfirmed_items,
         "summary": {"findings": len(findings), "unconfirmed": len(unconfirmed_items)},
     }
+    if context:
+        report["context"] = {str(key): value for key, value in sorted(context.items())}
+    return report
 
 
 def _format_step(number: int, step: dict[str, Any]) -> list[str]:

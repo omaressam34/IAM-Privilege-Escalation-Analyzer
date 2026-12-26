@@ -25,6 +25,8 @@ target's credentials are otherwise usable are not modeled in the snapshot.
 
 from __future__ import annotations
 
+from typing import Any, Mapping
+
 from ..evaluator import Effect, evaluate
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
 from ..models import Account, Principal
@@ -41,7 +43,9 @@ class _LoginProfileRule:
     _create_step_description = ""
     _use_description = ""
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         users = sorted(
             (principal for principal in account.principals.values() if principal.kind == "user"),
@@ -53,9 +57,9 @@ class _LoginProfileRule:
                     continue
                 if user.login_profile is not self.requires_existing_profile:
                     continue
-                if not is_privileged(account, user):
+                if not is_privileged(account, user, context):
                     continue
-                steps = self._steps(account, principal, user)
+                steps = self._steps(account, principal, user, context)
                 if any(step.decision.effect is Effect.DENY for step in steps):
                     continue
                 if all(step.decision.allowed for step in steps):
@@ -76,18 +80,24 @@ class _LoginProfileRule:
                     )
         return result
 
-    def _steps(self, account: Account, principal: Principal, user: Principal) -> tuple[Step, ...]:
+    def _steps(
+        self,
+        account: Account,
+        principal: Principal,
+        user: Principal,
+        context: Mapping[str, Any] | None,
+    ) -> tuple[Step, ...]:
         return (
             Step(
                 action=self.action,
                 resource=user.arn,
-                decision=evaluate(account, principal, self.action, user.arn),
+                decision=evaluate(account, principal, self.action, user.arn, context),
                 description=self._create_step_description.format(user=user.id),
             ),
             Step(
                 action=ADMIN_ACTION,
                 resource=ADMIN_RESOURCE,
-                decision=evaluate(account, user, ADMIN_ACTION, ADMIN_RESOURCE),
+                decision=evaluate(account, user, ADMIN_ACTION, ADMIN_RESOURCE, context),
                 description=self._use_description.format(user=user.id),
             ),
         )

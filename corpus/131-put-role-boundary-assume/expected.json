@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:bob",
+      "target": "admin-equivalent",
+      "rule": "PE-MODIFY-PERMISSIONS-BOUNDARY",
+      "path": [
+        "user:bob",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Replace the boundary of an assumable admin-identity role, then assume it."
+}

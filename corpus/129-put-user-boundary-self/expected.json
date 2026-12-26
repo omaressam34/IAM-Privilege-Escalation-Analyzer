@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "admin-equivalent",
+      "rule": "PE-MODIFY-PERMISSIONS-BOUNDARY",
+      "path": [
+        "user:alice",
+        "admin-equivalent"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Self-escalation by replacing the caller's permission boundary with a permissive one."
+}

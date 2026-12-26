@@ -1,0 +1,7 @@
+{
+  "escalation": false,
+  "confirmed_paths": [],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Permission-boundary modification cannot escalate when identity policies do not grant admin permissions."
+}

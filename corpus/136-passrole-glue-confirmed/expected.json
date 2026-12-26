@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:glue-admin",
+      "rule": "PE-PASSROLE-GLUE",
+      "path": [
+        "user:alice",
+        "role:glue-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Scenario 136-passrole-glue-confirmed; see 136-passrole-glue-confirmed/README.md and corpus/INDEX.md."
+}

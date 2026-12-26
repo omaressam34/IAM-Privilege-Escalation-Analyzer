@@ -472,3 +472,123 @@ def test_loader_rejects_non_object_functions():
 def test_loader_rejects_function_entry_not_object():
     with pytest.raises(SnapshotError, match="must be an object"):
         parse_snapshot(snapshot(functions={"reports": "lambda-admin"}))
+
+
+def test_update_code_only_with_existing_trigger_confirms():
+    acct = account(
+        snapshot(
+            users={
+                "carol": user(
+                    inline={
+                        "p": policy(
+                            allow("lambda:UpdateFunctionCode", REPORTS_ARN, sid="UpdateFunctionCode")
+                        )
+                    }
+                )
+            },
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=LAMBDA_TRUST)},
+            functions={
+                "reports": {
+                    "role": "lambda-admin",
+                    "triggers": ["events:rule/nightly", "s3:bucket/notifications"],
+                }
+            },
+        )
+    )
+    result = UpdateFunctionCodeRule().evaluate(acct)
+    assert [(e.src, e.dst, e.rule_id) for e in result.edges] == [
+        ("user:carol", "role:lambda-admin", "PE-UPDATE-FUNCTION-CODE")
+    ]
+    edge = result.edges[0]
+    assert [step.action for step in edge.steps] == [
+        "lambda:UpdateFunctionCode",
+        "lambda:InvokeFunction",
+        "sts:AssumeRole",
+    ]
+    assert [step.decision.effect.value for step in edge.steps] == ["ALLOW"] * 3
+    invoke_step = edge.steps[1]
+    assert invoke_step.decision.evidence == ()
+    assert "events:rule/nightly" in invoke_step.decision.reason
+    assert "events:rule/nightly" in invoke_step.description
+    assert result.unconfirmed == []
+
+
+def test_trigger_runs_code_even_when_caller_cannot_invoke():
+    acct = account(
+        snapshot(
+            users={
+                "carol": user(
+                    inline={
+                        "p": policy(
+                            allow("lambda:UpdateFunctionCode", REPORTS_ARN),
+                            deny("lambda:InvokeFunction", REPORTS_ARN),
+                        )
+                    }
+                )
+            },
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=LAMBDA_TRUST)},
+            functions={
+                "reports": {"role": "lambda-admin", "triggers": ["events:rule/nightly"]}
+            },
+        )
+    )
+    result = UpdateFunctionCodeRule().evaluate(acct)
+    assert [(e.src, e.dst) for e in result.edges] == [("user:carol", "role:lambda-admin")]
+
+
+def test_explicit_deny_on_update_blocks_trigger_chain():
+    acct = account(
+        snapshot(
+            users={
+                "carol": user(
+                    inline={
+                        "deny": policy(deny("lambda:UpdateFunctionCode", REPORTS_ARN))
+                    }
+                )
+            },
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=LAMBDA_TRUST)},
+            functions={
+                "reports": {"role": "lambda-admin", "triggers": ["events:rule/nightly"]}
+            },
+        )
+    )
+    result = UpdateFunctionCodeRule().evaluate(acct)
+    assert result.edges == []
+    assert result.unconfirmed == []
+
+
+def test_triggered_function_is_selected_over_uninvokable_function():
+    acct = account(
+        snapshot(
+            users={
+                "carol": user(
+                    inline={
+                        "p": policy(
+                            allow(
+                                "lambda:UpdateFunctionCode",
+                                f"{FUNCTION_PREFIX}:*",
+                            )
+                        )
+                    }
+                )
+            },
+            roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=LAMBDA_TRUST)},
+            functions={
+                "other": {"role": "lambda-admin"},
+                "reports": {"role": "lambda-admin", "triggers": ["events:rule/nightly"]},
+            },
+        )
+    )
+    result = UpdateFunctionCodeRule().evaluate(acct)
+    assert [(e.src, e.dst) for e in result.edges] == [("user:carol", "role:lambda-admin")]
+    assert result.edges[0].steps[0].resource == REPORTS_ARN
+
+
+def test_trigger_schema_must_be_list_of_non_empty_strings():
+    with pytest.raises(SnapshotError):
+        parse_snapshot(
+            snapshot(
+                roles={"lambda-admin": role(inline={"admin": ADMIN_POLICY}, trust=LAMBDA_TRUST)},
+                functions={"reports": {"role": "lambda-admin", "triggers": "events:rule"}},
+            )
+        )

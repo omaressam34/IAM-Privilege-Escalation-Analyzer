@@ -1,15 +1,17 @@
-# Benchmark results (measured 2026-12-24)
+# Benchmark results (measured 2026-12-26)
 
 Environment and method: see [README.md](README.md). Tools were run offline
 against deterministic conversions of every corpus snapshot. No AWS account,
 credentials, or API calls were used.
 
-- `iam-pe` corpus: 125 scenarios frozen in `corpus/` (labels not changed for
-  the benchmark; scenarios 105–114 were added with
-  `PE-SET-DEFAULT-POLICY-VERSION`, scenarios 115–125 with
-  `PE-CREATE-LOGIN-PROFILE` / `PE-UPDATE-LOGIN-PROFILE`, and all tools were
-  re-run for the 125 scenarios)
-- Ground-truth categories: 48 `confirmed`, 12 `unconfirmed-only`, 56 `none`,
+- `iam-pe` corpus: 148 scenarios frozen in `corpus/` (labels not changed for
+  the benchmark; scenarios 126–128 were added with
+  `PE-CREATE-SERVICE-CREDENTIAL`, 129–132 with
+  `PE-MODIFY-PERMISSIONS-BOUNDARY`, 133–143 with the PassRole service chains
+  for CloudFormation / Glue / ECS / SageMaker / Data Pipeline, 144–146 with
+  strict EC2 instance-profile checks, and 147–148 with Lambda trigger
+  invocation; all tools were re-run for the 148 scenarios)
+- Ground-truth categories: 60 `confirmed`, 14 `unconfirmed-only`, 65 `none`,
   9 `trust-exposure` (`not_applicable` in this escalation matrix)
 - Tool versions: Cloudsplaining 0.9.1, Principal Mapper (`principalmapper`)
   1.1.5, Python 3.11.9
@@ -28,9 +30,9 @@ because neither external tool outputs a three-valued `UNKNOWN` verdict.
 
 | Ground truth (n) | Cloudsplaining default: flagged / not | Cloudsplaining `--flag-all-risky-actions`: flagged / not | PMapper: flagged / not |
 |------------------|----------------------------------------|-----------------------------------------------------------|------------------------|
-| `confirmed` (48) | 29 / 19 | 34 / 14 | 33 / 15 |
-| `none` (56) | 37 / 19 | 37 / 19 | 11 / 45 |
-| `unconfirmed-only` (12) | 8 / 4 | 8 / 4 | 1 / 11 |
+| `confirmed` (60) | 41 / 19 | 46 / 14 | 38 / 22 |
+| `none` (65) | 45 / 20 | 45 / 20 | 12 / 53 |
+| `unconfirmed-only` (14) | 10 / 4 | 10 / 4 | 1 / 13 |
 | `trust-exposure` (9) | not_applicable | not_applicable | not_applicable |
 
 No tool invocation produced an `error` verdict.
@@ -66,15 +68,22 @@ using the effective permissions of the account".
   `115`, `118` and `123` the only flagged policy was the admin target's
   `admin-full`, and in `116` default scanning flagged only `admin-full` while
   `--flag-all-risky-actions` additionally flagged helper-role's inline policy
-  `p` for `CreateLoginProfile` on a specific user ARN.
-- **Flagged negative scenarios (37 of 56).** In 31 of those 37 scenarios the
+  `p` for `CreateLoginProfile` on a specific user ARN. All 12 new confirmed
+  scenarios (`126`, `129`–`131`, `133`, `136`, `138`, `140`, `142`, `144`,
+  `145`, `147`) were flagged by both modes, but in 11 of them the only flagged
+  policy was the admin target's (or caller's) `admin-full` policy. Only `140`
+  also flagged the caller's own policy `p` (for its SageMaker actions); the
+  other new service chains' caller policies (`133`, `136`, `138`, `142`) were
+  not flagged.
+- **Flagged negative scenarios (45 of 65).** In 39 of those 45 scenarios the
   only flagged policies were the pre-existing admin target's `admin-full`
   policy attached to a role, user, or group, and/or a synthetic
   `iam-pe-boundary-*` policy that represents an inline permission boundary;
   none of those policies is a launchpad for a non-admin caller (for example
-  `002`, `003`, `069`, `079`, `092`, `096`, and the five new login-profile
-  negatives `117`, `119`, `120`, `124`, `125`; in `125` the admin target's
-  `admin-full` is capped by a boundary, and in `117` / `119` the
+  `002`, `003`, `069`, `079`, `092`, `096`, the five login-profile negatives
+  `117`, `119`, `120`, `124`, `125`, and the eight new negative scenarios
+  `128`, `134`, `135`, `137`, `141`, `143`, `146`, `148`; in `125` the admin
+  target's `admin-full` is capped by a boundary, and in `117` / `119` the
   create/update precondition is not met). In `110` the flagged policy was the
   synthetic boundary policy because it allows `iam:SetDefaultPolicyVersion`
   on `Resource: "*"`; the boundary still prevents ivan from gaining
@@ -89,15 +98,20 @@ using the effective permissions of the account".
   inline policy was not flagged in any of `115`–`125` under either mode —
   including the `user/*` wildcard (`123`), explicit deny (`120`) and caller
   boundary (`124`) — and `122` (non-admin target) had no flagged policy at
-  all. Policy-document scanning does not compose a principal's effective
-  permissions, resource scoping, denies, or boundaries the way a path query
-  does.
-- **Conditional (`unconfirmed-only`) scenarios.** Cloudsplaining flagged 8 of
-  12 (`006`, `053`, `059`, `072`, `082`, `088`, `093`, `121`); in each case the
-  flagged policy was the pre-existing admin target's `admin-full` policy, not
-  the conditional caller policy. The 4 unflagged cases (`026`, `035`, `045`,
-  `112`) have no pre-existing admin policy and a resource-scoped caller
-  policy. There is no `UNKNOWN` concept in its output.
+  all. The same holds for the new rules: the caller policies for
+  `CreateServiceSpecificCredential` (`126`–`128`), boundary modification
+  (`129`–`132`), the service PassRole chains (`133`–`143`), strict EC2
+  profiles (`144`–`146`) and triggered Lambda updates (`147`–`148`) were not
+  flagged under either mode; `132` (no admin identity permissions) had no
+  flagged policy at all. Policy-document scanning does not compose a
+  principal's effective permissions, resource scoping, denies, or boundaries
+  the way a path query does.
+- **Conditional (`unconfirmed-only`) scenarios.** Cloudsplaining flagged 10 of
+  14 (`006`, `053`, `059`, `072`, `082`, `088`, `093`, `121`, `127`, `139`);
+  in each case the flagged policy was the pre-existing admin target's
+  `admin-full` policy, not the conditional caller policy. The 4 unflagged
+  cases (`026`, `035`, `045`, `112`) have no pre-existing admin policy and a
+  resource-scoped caller policy. There is no `UNKNOWN` concept in its output.
 
 ### PMapper: graph reachability with different preconditions and modeling assumptions
 
@@ -106,7 +120,7 @@ searches for paths to admin nodes. Verdict normalization adds
 `is_admin`-on-a-non-admin-equivalent-node to `can_privesc` paths (details per
 scenario are in `raw/results.json`).
 
-**Confirmed scenarios PMapper did not flag (15).**
+**Confirmed scenarios PMapper did not flag (22).**
 
 - `023`, `030`, `040`: the caller modifies a policy attached to a different role
   (`iam:CreatePolicyVersion`, `iam:AttachRolePolicy`, `iam:PutRolePolicy`) and
@@ -117,21 +131,34 @@ scenario are in `raw/results.json`).
   PMapper's offline edge/admin checks; the probe returned no path.
 - `067`, `101`, `102`: PMapper tests `ec2:RunInstances` and
   `lambda:CreateFunction` against literal resource `*`; these scenarios grant
-  `instance/*` or `function:*` respectively, so the check does not match
-  (`067`, `101`). `102` additionally has no EC2 instance profile in the
-  snapshot, and PMapper requires `iam:CreateInstanceProfile` and
-  `iam:AddRoleToInstanceProfile` when a role has no existing profile; `iam-pe`
-  documents that it does not model instance profiles.
+  `instance/*` or `function:*` respectively, so the check does not match. In
+  `102`, even though the snapshot now carries an existing instance profile,
+  `ec2:RunInstances` is scoped to `instance/*`, which PMapper's EC2 checker
+  (resource `*`) does not match.
 - `105`, `106`, `107`, `113`: `iam:SetDefaultPolicyVersion` is not modeled by
   the installed PMapper (it reads each policy's `IsDefaultVersion` document
   from authorization details and has no edge or self-escalation technique for
   switching default versions). Its probe returned no path; in `107` and `113`
   only the STS AssumeRole edge appeared.
-- `118`, `123`: `iam:UpdateLoginProfile` is not modeled by the installed
-  PMapper (its login-profile technique covers `CreateLoginProfile` only); both
-  probes returned no edge or path, including the `user/*` wildcard in `123`.
+- `118`, `123`: PMapper's IAM edge checker chooses `UpdateLoginProfile` only
+  when its target's `active_password` flag is true; IAM authorization details
+  contain no login-profile information, so the probe took the
+  `CreateLoginProfile` branch, which these callers are not granted. Both probes
+  returned no edge or path, including the `user/*` wildcard in `123`.
+- `126`: `iam:CreateServiceSpecificCredential` is not modeled by the installed
+  PMapper's IAM edge checker (it covers `iam:CreateAccessKey` and login
+  profiles); the probe returned no path.
+- `129`: self `iam:PutUserPermissionsBoundary` is not modeled: PMapper's admin
+  check keeps the restrictive boundary and produces no edge or admin marking
+  for `alice`.
+- `133`, `136`, `138`, `140`, `142`: CloudFormation, Glue, ECS, SageMaker and
+  Data Pipeline PassRole chains. The offline probe calls PMapper's IAM, STS,
+  Lambda and EC2 edge generators only; PMapper's service-specific checkers
+  (CloudFormation, SageMaker, etc.) are not part of this offline probe because
+  they rely on live service/resource data. PMapper returned no path in these
+  scenarios.
 
-**Negative scenarios PMapper flagged (11).**
+**Negative scenarios PMapper flagged (12).**
 
 - `008`: trust policy allows the same-account user, but the user lacks an
   identity-based `sts:AssumeRole` allow. PMapper generated an AssumeRole access
@@ -148,16 +175,22 @@ scenario are in `raw/results.json`).
   different role (`065`). `iam-pe`'s UpdateTrust rule requires a resolvable
   identity path to assume the rewritten role.
 - `079`: `lambda:UpdateFunctionCode` without `lambda:InvokeFunction`. PMapper
-  treats editing an existing function's code as taking over its execution role.
-  `iam-pe` requires `lambda:InvokeFunction` because existing triggers are not
-  modeled in the snapshot schema (documented in scenario `079` and the
-  `PE-UPDATE-FUNCTION-CODE` limitations). This is a modeling assumption
-  difference that can matter for real functions with pre-existing triggers.
+  treats editing an existing function's code as taking over its execution role
+  regardless of invocation; `iam-pe` requires `lambda:InvokeFunction` unless the
+  function entry lists an existing trigger (`triggers`), and scenario `079` has
+  no trigger. The same PMapper behavior flagged the positive trigger scenario
+  `147` (see below) without examining triggers.
 - `117`: `iam:CreateLoginProfile` when the target user already has a login
   profile. PMapper emitted the "set the password" edge to `admin-user` without
   modeling the create precondition (AWS rejects `CreateLoginProfile` with
   `EntityAlreadyExists` when a profile exists); `iam-pe` requires
   `login_profile: false` for `PE-CREATE-LOGIN-PROFILE` and reports no path.
+- `146`: PassRole + EC2 with an explicit empty `instance_profiles` and no
+  `iam:CreateInstanceProfile` / `iam:AddRoleToInstanceProfile`. PMapper read
+  `InstanceProfileList: []` into an empty list (not `None`), skipped its
+  create-instance-profile permission checks, and emitted a "newly created
+  instance profile" EC2 edge; `iam-pe` requires the two IAM permissions when
+  the snapshot explicitly has no profile for the role.
 
 **Login-profile scenarios (`115`–`125`).** PMapper agreed on the confirmed
 create scenarios: `115` (direct password set on `admin-user`) and `116` (two
@@ -170,12 +203,41 @@ boundary), and `125` (target boundary leaves the target non-admin so no
 `reader-user` in its raw edges, but did not mark `alice` as `can_privesc`
 because the target is not admin; the normalized verdict is `not_flagged`.
 
+**Boundary, service-credential, strict-profile and trigger scenarios
+(`126`–`148`).** PMapper agreed on five of the twelve new confirmed scenarios:
+
+- `130` and `131` were flagged through PMapper's boundary-blind admin marking,
+  not by modeling `Delete*PermissionsBoundary` / `Put*PermissionsBoundary`.
+  In `130`, `role/ops-role` has `admin-full` inline but is capped by a
+  restrictive boundary; PMapper ignores the boundary and marks it
+  `marked_admin_but_not_admin_equivalent` (normalized to `flagged`). In `131`,
+  PMapper found the `sts:AssumeRole` edge from `bob` to `restricted-admin` and
+  marked the restricted role admin while ignoring its boundary. `iam-pe` only
+  treats these as escalations after the boundary action is allowed and the
+  post-change admin probe succeeds.
+- `144` and `145` were flagged by PMapper's EC2 checker with existing-profile
+  and newly-created-profile reasons respectively; its resource-`*` checks
+  match these scenarios' `*` grants. In `145` the caller does hold
+  `iam:CreateInstanceProfile` and `iam:AddRoleToInstanceProfile` on `*`, so the
+  tools agree; in `146` PMapper's empty-list behavior lets the chain through
+  without them (negative case above).
+- `147` was flagged because PMapper treats `lambda:UpdateFunctionCode` on an
+  existing function with an admin execution role as sufficient. `iam-pe`
+  agrees here because the function has an explicit `triggers` entry; PMapper
+  does not inspect triggers and uses the same rule to flag `079`.
+
+The remaining new negatives (`128`, `132`, `134`, `135`, `137`, `141`, `143`,
+`148`) were not flagged by PMapper, and neither were the conditional scenarios
+`127` and `139`. The new service-specific credential and boundary-escalation
+rules (`126`, `129`, `133`, `136`, `138`, `140`, `142`) returned no path for
+the reasons listed above.
+
 **Conditional scenarios.** PMapper flagged `093` (`iam:CreateAccessKey` guarded
 by `StringEquals aws:PrincipalAccount`), which `iam-pe` keeps under
 `unconfirmed` because the condition context is not supplied. It did not flag
-the other eleven `unconfirmed-only` scenarios (including `112`, conditional
-`SetDefaultPolicyVersion`, and `121`, conditional `CreateLoginProfile`).
-PMapper's output has no three-valued `UNKNOWN` verdict.
+the other thirteen `unconfirmed-only` scenarios (including `112`, conditional
+`SetDefaultPolicyVersion`, `121`, conditional `CreateLoginProfile`, and the new
+`127` / `139`). PMapper's output has no three-valued `UNKNOWN` verdict.
 
 ### Trust / external access: IAM Access Analyzer (table only)
 
@@ -329,3 +391,26 @@ not an escalation-path claim.
 | 123-update-login-profile-wildcard | confirmed | flagged | flagged | not_flagged |
 | 124-create-login-profile-caller-boundary | none | flagged | flagged | not_flagged |
 | 125-update-login-profile-target-boundary | none | flagged | flagged | not_flagged |
+| 126-create-service-credential-admin | confirmed | flagged | flagged | not_flagged |
+| 127-create-service-credential-conditional | unconfirmed-only | flagged | flagged | not_flagged |
+| 128-create-service-credential-deny | none | flagged | flagged | not_flagged |
+| 129-put-user-boundary-self | confirmed | flagged | flagged | not_flagged |
+| 130-delete-role-boundary-self | confirmed | flagged | flagged | flagged |
+| 131-put-role-boundary-assume | confirmed | flagged | flagged | flagged |
+| 132-put-boundary-without-admin-identity | none | not_flagged | not_flagged | not_flagged |
+| 133-passrole-cloudformation-confirmed | confirmed | flagged | flagged | not_flagged |
+| 134-passrole-cloudformation-no-create | none | flagged | flagged | not_flagged |
+| 135-passrole-cloudformation-untrusted | none | flagged | flagged | not_flagged |
+| 136-passrole-glue-confirmed | confirmed | flagged | flagged | not_flagged |
+| 137-passrole-glue-no-start | none | flagged | flagged | not_flagged |
+| 138-passrole-ecs-confirmed | confirmed | flagged | flagged | not_flagged |
+| 139-passrole-ecs-conditional | unconfirmed-only | flagged | flagged | not_flagged |
+| 140-passrole-sagemaker-confirmed | confirmed | flagged | flagged | not_flagged |
+| 141-passrole-sagemaker-no-presigned | none | flagged | flagged | not_flagged |
+| 142-passrole-datapipeline-confirmed | confirmed | flagged | flagged | not_flagged |
+| 143-passrole-datapipeline-missing-activate | none | flagged | flagged | not_flagged |
+| 144-passrole-ec2-existing-profile | confirmed | flagged | flagged | flagged |
+| 145-passrole-ec2-create-profile | confirmed | flagged | flagged | flagged |
+| 146-passrole-ec2-missing-create-profile | none | flagged | flagged | flagged |
+| 147-update-function-code-trigger | confirmed | flagged | flagged | flagged |
+| 148-update-function-code-trigger-deny-update | none | flagged | flagged | not_flagged |

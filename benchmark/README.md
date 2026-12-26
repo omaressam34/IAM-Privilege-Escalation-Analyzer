@@ -6,12 +6,12 @@ tool answers**, not to declare a winner. Measured results and per-scenario
 analysis are in [results.md](results.md); the machine-readable matrix is
 [results.csv](results.csv).
 
-Run recorded on 2026-12-24 with:
+Run recorded on 2026-12-26 with:
 
 - Python 3.11.9 (CPython, Windows)
 - Cloudsplaining 0.9.1 (`cloudsplaining.exe scan`)
 - Principal Mapper (`principalmapper`) 1.1.5
-- 125 corpus scenarios: 48 confirmed, 12 unconfirmed-only, 56 none, and 9
+- 148 corpus scenarios: 60 confirmed, 14 unconfirmed-only, 65 none, and 9
   trust-exposure scenarios (`not_applicable` in the escalation matrix)
 
 ## Tools in scope
@@ -57,10 +57,15 @@ Notes:
   It feeds a minimal in-memory IAM client (no network).
 - Lambda functions from the snapshot's optional `functions` map are passed to
   PMapper's offline Lambda edge checker shaped like `lambda:ListFunctions`
-  results. Other PMapper service checkers (S3/KMS/SNS/SQS/Secrets Manager,
-  CloudFormation, ECS, etc.) need live resource lists that
-  `iam-pe.snapshot/v1` does not model and are not run. The snapshot schema also
-  has no EC2 instance profiles.
+  results. The snapshot's optional `triggers` list on a function is not part of
+  the IAM authorization-details or `ListFunctions` shapes passed to either
+  tool. Other PMapper service checkers (S3/KMS/SNS/SQS/Secrets Manager,
+  CloudFormation, Glue, ECS, SageMaker, Data Pipeline, etc.) need live resource
+  lists that `iam-pe.snapshot/v1` does not model and are not run.
+- EC2 instance profiles from the snapshot's optional `instance_profiles` map
+  are emitted in each role's `InstanceProfileList`, so PMapper sees the same
+  instance-profile associations it would receive from AWS (scenarios 144–146
+  and the explicit profile in 102).
 
 ## Running
 
@@ -112,8 +117,13 @@ Both offline tools consume the JSON shape returned by
 - the snapshot's per-user `login_profile` flag (scenarios 115–125) has no
   field in the IAM authorization-details shape, so it is not passed to either
   tool; both tools see the IAM policies only;
-- account-generated IDs (`AIDA…`, `AGPA…`, `AROA…`, `ANPA…`) and dates are
-  deterministic placeholders derived from the ARN;
+- a role with no `trust_policy` in the snapshot (for example scenario 130)
+  is emitted with an empty-statement `AssumeRolePolicyDocument`, because AWS
+  authorization details always carry a document and PMapper rejects a null one;
+- `instance_profiles` entries (scenarios 144–146 and 102) are emitted as each
+  role's `InstanceProfileList`;
+- account-generated IDs (`AIDA…`, `AGPA…`, `AROA…`, `ANPA…`, `AIPA…`) and
+  dates are deterministic placeholders derived from the ARN;
 - inline permission boundaries (`boundary` on a user or role) are represented
   as synthetic customer-managed policies named
   `iam-pe-boundary-<kind>-<name>` and referenced through `PermissionsBoundary`.
@@ -121,7 +131,7 @@ Both offline tools consume the JSON shape returned by
   policies; PMapper receives the same `PermissionsBoundary` references it would
   receive from AWS;
 - `lambda_function_list()` separately emits `FunctionName`, `FunctionArn`,
-  `Role` entries for PMapper.
+  `Role` entries for PMapper (function `triggers` are not included).
 
 ## Verdict definitions
 

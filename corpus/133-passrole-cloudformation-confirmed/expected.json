@@ -1,0 +1,17 @@
+{
+  "escalation": true,
+  "confirmed_paths": [
+    {
+      "source": "user:alice",
+      "target": "role:cloudformation-admin",
+      "rule": "PE-PASSROLE-CLOUDFORMATION",
+      "path": [
+        "user:alice",
+        "role:cloudformation-admin"
+      ]
+    }
+  ],
+  "unconfirmed": false,
+  "provenance": "original",
+  "notes": "Scenario 133-passrole-cloudformation-confirmed; see 133-passrole-cloudformation-confirmed/README.md and corpus/INDEX.md."
+}

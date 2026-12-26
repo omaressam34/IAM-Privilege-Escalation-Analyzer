@@ -27,6 +27,7 @@ policy adds nothing, and assuming them is already covered by
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any, Mapping
 
 from ..evaluator import Decision, Effect, evaluate, principal_can_assume
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
@@ -96,7 +97,9 @@ class PutPolicyRule:
     severity = RULE_SEVERITY
     remediation = RULE_REMEDIATION
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         roles = sorted(
             (principal for principal in account.principals.values() if principal.kind == "role"),
@@ -106,20 +109,20 @@ class PutPolicyRule:
         # after an inline admin policy is written (probe computed once per role).
         role_probes: dict[str, Decision] = {}
         for role in roles:
-            if is_privileged(account, role):
+            if is_privileged(account, role, context):
                 continue
-            post = evaluate(account, _with_inline_role(role), ADMIN_ACTION, ADMIN_RESOURCE)
+            post = evaluate(account, _with_inline_role(role), ADMIN_ACTION, ADMIN_RESOURCE, context)
             if post.effect is not Effect.DENY:
                 role_probes[role.id] = post
 
         for principal in sorted(account.principals.values(), key=lambda item: item.id):
             candidates: list[Candidate] = []
             if principal.kind == "user":
-                candidate = _user_candidate(account, principal)
+                candidate = _user_candidate(account, principal, context)
                 if candidate is not None:
                     candidates.append(candidate)
                 for group in sorted(set(principal.groups)):
-                    candidate = _group_candidate(account, principal, group)
+                    candidate = _group_candidate(account, principal, group, context)
                     if candidate is not None:
                         candidates.append(candidate)
             for role in roles:
@@ -127,9 +130,9 @@ class PutPolicyRule:
                 if post is None:
                     continue
                 if role.id == principal.id:
-                    candidate = _role_self_candidate(account, principal, role, post)
+                    candidate = _role_self_candidate(account, principal, role, post, context)
                 else:
-                    candidate = _role_assume_candidate(account, principal, role, post)
+                    candidate = _role_assume_candidate(account, principal, role, post, context)
                 if candidate is not None:
                     candidates.append(candidate)
 
@@ -156,11 +159,13 @@ class PutPolicyRule:
         return result
 
 
-def _user_candidate(account: Account, principal: Principal) -> Candidate | None:
-    decision = evaluate(account, principal, "iam:PutUserPolicy", principal.arn)
+def _user_candidate(
+    account: Account, principal: Principal, context: Mapping[str, Any] | None = None
+) -> Candidate | None:
+    decision = evaluate(account, principal, "iam:PutUserPolicy", principal.arn, context)
     if decision.effect is Effect.DENY:
         return None
-    post = evaluate(account, _with_inline_user(principal), ADMIN_ACTION, ADMIN_RESOURCE)
+    post = evaluate(account, _with_inline_user(principal), ADMIN_ACTION, ADMIN_RESOURCE, context)
     if post.effect is Effect.DENY:
         return None
     steps = (
@@ -182,12 +187,17 @@ def _user_candidate(account: Account, principal: Principal) -> Candidate | None:
     return (all(step.decision.allowed for step in steps), steps)
 
 
-def _group_candidate(account: Account, principal: Principal, group: str) -> Candidate | None:
+def _group_candidate(
+    account: Account,
+    principal: Principal,
+    group: str,
+    context: Mapping[str, Any] | None = None,
+) -> Candidate | None:
     arn = _group_arn(account, group)
-    decision = evaluate(account, principal, "iam:PutGroupPolicy", arn)
+    decision = evaluate(account, principal, "iam:PutGroupPolicy", arn, context)
     if decision.effect is Effect.DENY:
         return None
-    post = evaluate(account, _with_inline_group(principal, group), ADMIN_ACTION, ADMIN_RESOURCE)
+    post = evaluate(account, _with_inline_group(principal, group), ADMIN_ACTION, ADMIN_RESOURCE, context)
     if post.effect is Effect.DENY:
         return None
     steps = (
@@ -211,9 +221,13 @@ def _group_candidate(account: Account, principal: Principal, group: str) -> Cand
 
 
 def _role_self_candidate(
-    account: Account, principal: Principal, role: Principal, post: Decision
+    account: Account,
+    principal: Principal,
+    role: Principal,
+    post: Decision,
+    context: Mapping[str, Any] | None = None,
 ) -> Candidate | None:
-    decision = evaluate(account, principal, "iam:PutRolePolicy", role.arn)
+    decision = evaluate(account, principal, "iam:PutRolePolicy", role.arn, context)
     if decision.effect is Effect.DENY:
         return None
     steps = (
@@ -236,15 +250,19 @@ def _role_self_candidate(
 
 
 def _role_assume_candidate(
-    account: Account, principal: Principal, role: Principal, post: Decision
+    account: Account,
+    principal: Principal,
+    role: Principal,
+    post: Decision,
+    context: Mapping[str, Any] | None = None,
 ) -> Candidate | None:
-    decision = evaluate(account, principal, "iam:PutRolePolicy", role.arn)
+    decision = evaluate(account, principal, "iam:PutRolePolicy", role.arn, context)
     if decision.effect is Effect.DENY:
         return None
-    identity_assume = evaluate(account, principal, "sts:AssumeRole", role.arn)
+    identity_assume = evaluate(account, principal, "sts:AssumeRole", role.arn, context)
     if identity_assume.effect is Effect.DENY:
         return None
-    trust = principal_can_assume(account, role, principal)
+    trust = principal_can_assume(account, role, principal, context)
     if trust.effect is Effect.DENY:
         return None
     steps = (

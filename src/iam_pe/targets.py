@@ -8,6 +8,8 @@ docs/design.md.
 
 from __future__ import annotations
 
+from typing import Any, Mapping
+
 from .evaluator import Effect, evaluate
 from .models import Account, Principal
 
@@ -20,20 +22,28 @@ ADMIN_RESOURCE = "*"
 ADMIN_EQUIVALENT = "admin-equivalent"
 
 
-def is_privileged(account: Account, identity: Principal) -> bool:
+def is_privileged(
+    account: Account,
+    identity: Principal,
+    context: Mapping[str, Any] | None = None,
+) -> bool:
     """Return True when the evaluator confirms ADMIN_ACTION on ADMIN_RESOURCE."""
-    decision = evaluate(account, identity, ADMIN_ACTION, ADMIN_RESOURCE)
+    decision = evaluate(account, identity, ADMIN_ACTION, ADMIN_RESOURCE, context)
     return decision.effect is Effect.ALLOW
 
 
-def privileged_ids(account: Account) -> set[str]:
-    return {principal.id for principal in account.principals.values() if is_privileged(account, principal)}
+def privileged_ids(account: Account, context: Mapping[str, Any] | None = None) -> set[str]:
+    return {
+        principal.id
+        for principal in account.principals.values()
+        if is_privileged(account, principal, context)
+    }
 
 
-def escalation_targets(account: Account) -> set[str]:
+def escalation_targets(account: Account, context: Mapping[str, Any] | None = None) -> set[str]:
     """Node IDs that terminate an escalation path.
 
     Currently privileged principals plus the virtual ``admin-equivalent`` sink
     used by rules whose source principal becomes admin-equivalent itself.
     """
-    return privileged_ids(account) | {ADMIN_EQUIVALENT}
+    return privileged_ids(account, context) | {ADMIN_EQUIVALENT}

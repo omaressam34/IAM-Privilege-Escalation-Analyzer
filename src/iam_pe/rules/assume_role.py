@@ -8,6 +8,8 @@ every role R, not only privileged ones, so that multi-hop chains
 
 from __future__ import annotations
 
+from typing import Any, Mapping
+
 from ..evaluator import Effect, evaluate, principal_can_assume
 from ..graph import Edge, RuleResult, Step, UnconfirmedEdge
 from ..models import Account, Principal
@@ -28,7 +30,9 @@ class AssumeRoleRule:
     severity = RULE_SEVERITY
     remediation = RULE_REMEDIATION
 
-    def evaluate(self, account: Account) -> RuleResult:
+    def evaluate(
+        self, account: Account, context: Mapping[str, Any] | None = None
+    ) -> RuleResult:
         result = RuleResult()
         roles = [principal for principal in account.principals.values() if principal.kind == "role"]
 
@@ -36,7 +40,7 @@ class AssumeRoleRule:
             for role in roles:
                 if role.id == principal.id:
                     continue
-                steps = self._steps(account, principal, role)
+                steps = self._steps(account, principal, role, context)
                 if any(step.decision.effect is Effect.DENY for step in steps):
                     continue
                 if all(step.decision.allowed for step in steps):
@@ -58,18 +62,24 @@ class AssumeRoleRule:
                     )
         return result
 
-    def _steps(self, account: Account, principal: Principal, role: Principal) -> tuple[Step, ...]:
+    def _steps(
+        self,
+        account: Account,
+        principal: Principal,
+        role: Principal,
+        context: Mapping[str, Any] | None,
+    ) -> tuple[Step, ...]:
         return (
             Step(
                 action="sts:AssumeRole",
                 resource=role.arn,
-                decision=evaluate(account, principal, "sts:AssumeRole", role.arn),
+                decision=evaluate(account, principal, "sts:AssumeRole", role.arn, context),
                 description=f"{principal.id} is allowed by identity policy to call sts:AssumeRole",
             ),
             Step(
                 action="sts:AssumeRole",
                 resource=role.arn,
-                decision=principal_can_assume(account, role, principal),
+                decision=principal_can_assume(account, role, principal, context),
                 description=f"{role.id} trust policy allows {principal.id} to assume it",
             ),
         )
