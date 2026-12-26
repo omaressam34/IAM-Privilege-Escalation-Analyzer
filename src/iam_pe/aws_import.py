@@ -30,8 +30,13 @@ What is not available in the export and is therefore warned about:
 Missing attachments or boundaries referenced by ARN but absent from
 ``Policies`` are skipped with a warning instead of failing. A user that belongs
 to a group missing from ``GroupDetailList`` gets an empty stub group plus a
-warning. ``IsTruncated: true`` produces a warning because the input is
-incomplete.
+warning.
+
+The input may also be a JSON list of paginated ``get-account-authorization-details``
+responses; the pages are merged in order before conversion. Missing optional
+list keys and empty lists are treated as empty. A truncated export
+(``IsTruncated: true`` on a single object, or on the last page of a list) is
+rejected with a clear error rather than silently analyzed as complete.
 """
 
 from __future__ import annotations
@@ -72,6 +77,47 @@ def _record_list(data: dict[str, Any], key: str) -> list[dict[str, Any]]:
     if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
         raise AuthorizationDetailsError(f"'{key}' must be a list of objects")
     return value
+
+
+_EXPORT_LISTS = ("UserDetailList", "GroupDetailList", "RoleDetailList", "Policies")
+
+
+def _normalize_authorization_details(data: Any) -> dict[str, Any]:
+    if isinstance(data, dict):
+        if data.get("IsTruncated") is True:
+            raise AuthorizationDetailsError(
+                "authorization details export is truncated (IsTruncated=true); "
+                "the export is incomplete and results may miss principals or policies; "
+                "re-export without truncation or pass all pages as a JSON list"
+            )
+        return data
+    if isinstance(data, list):
+        if not data:
+            raise AuthorizationDetailsError(
+                "authorization details must be a JSON object or a non-empty list of export page objects"
+            )
+        if not all(isinstance(page, dict) for page in data):
+            raise AuthorizationDetailsError(
+                "authorization details list must contain only JSON objects"
+            )
+        if data[-1].get("IsTruncated") is True:
+            raise AuthorizationDetailsError(
+                "paginated authorization details export is truncated: "
+                "the last page has IsTruncated=true; fetch and include the remaining page(s)"
+            )
+        merged: dict[str, Any] = {key: [] for key in _EXPORT_LISTS}
+        for index, page in enumerate(data):
+            for key in _EXPORT_LISTS:
+                value = page.get(key)
+                if value is None:
+                    continue
+                if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+                    raise AuthorizationDetailsError(
+                        f"page {index}: '{key}' must be a list of objects"
+                    )
+                merged[key].extend(value)
+        return merged
+    raise AuthorizationDetailsError("authorization details must be a JSON object")
 
 
 def _non_empty_str(value: Any, where: str) -> str:
@@ -218,10 +264,11 @@ def convert_authorization_details(
     """Convert an AWS authorization-details document into a snapshot.
 
     Returns ``(snapshot, warnings)``. Raises :class:`AuthorizationDetailsError`
-    when required structure is missing or cannot be interpreted.
+    when required structure is missing, the export is truncated, or the input
+    cannot be interpreted. A list of paginated export pages is merged before
+    conversion.
     """
-    if not isinstance(data, dict):
-        raise AuthorizationDetailsError("authorization details must be a JSON object")
+    data = _normalize_authorization_details(data)
     if not isinstance(name, str) or not name:
         raise AuthorizationDetailsError("'name' must be a non-empty string")
     if not isinstance(region, str) or not region:
@@ -232,10 +279,6 @@ def convert_authorization_details(
     groups_raw = _record_list(data, "GroupDetailList")
     roles_raw = _record_list(data, "RoleDetailList")
     policies_raw = _record_list(data, "Policies")
-    if data.get("IsTruncated") is True:
-        warnings.append(
-            "input is marked IsTruncated=true; the export is incomplete and results may miss principals or policies"
-        )
 
     detected_accounts = _detect_account_ids(users_raw, groups_raw, roles_raw, policies_raw)
     if account_id is None:

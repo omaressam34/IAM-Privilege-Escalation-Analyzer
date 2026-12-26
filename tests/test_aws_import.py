@@ -363,21 +363,82 @@ def test_aws_managed_policy_is_not_a_create_policy_version_target():
     ]
 
 
-def test_is_truncated_input_warns():
-    snapshot, warnings = convert_authorization_details(
-        {
-            "IsTruncated": True,
-            "UserDetailList": [],
-            "GroupDetailList": [],
-            "RoleDetailList": [],
-            "Policies": [],
-        },
-        name="truncated",
+def test_is_truncated_input_is_rejected():
+    with pytest.raises(AuthorizationDetailsError, match="IsTruncated=true"):
+        convert_authorization_details(
+            {
+                "IsTruncated": True,
+                "UserDetailList": [],
+                "GroupDetailList": [],
+                "RoleDetailList": [],
+                "Policies": [],
+            },
+            name="truncated",
+            account_id=ACCOUNT,
+        )
+
+
+def test_paginated_export_pages_are_merged_and_optional_keys_are_handled():
+    snapshot = json.loads(
+        (CORPUS_DIR / "001-passrole-lambda-admin" / "scenario.json").read_text(encoding="utf-8")
+    )
+    full_export = convert_snapshot(snapshot)
+    page1 = {
+        "IsTruncated": True,
+        "Marker": "next",
+        "UserDetailList": full_export["UserDetailList"],
+        "GroupDetailList": [],
+    }
+    page2 = {
+        "IsTruncated": False,
+        "RoleDetailList": full_export["RoleDetailList"],
+        "Policies": full_export.get("Policies", []),
+    }
+    merged, warnings = convert_authorization_details([page1, page2], name="paginated")
+    single, _ = convert_authorization_details(full_export, name="paginated")
+    assert merged == single
+    assert any("login profile" in warning for warning in warnings)
+
+    empty, empty_warnings = convert_authorization_details(
+        [{"UserDetailList": []}, {"GroupDetailList": [], "Policies": None}],
+        name="empty",
         account_id=ACCOUNT,
     )
-    assert any("IsTruncated=true" in warning for warning in warnings)
-    assert snapshot["instance_profiles"] == {}
-    parse_snapshot(snapshot)
+    assert empty["users"] == {}
+    assert empty["groups"] == {}
+    assert empty["roles"] == {}
+    assert empty["managed_policies"] == {}
+    assert empty["instance_profiles"] == {}
+    assert empty_warnings
+    parse_snapshot(empty)
+
+
+def test_paginated_export_rejects_incomplete_or_malformed_pages():
+    good_page = {
+        "UserDetailList": [],
+        "GroupDetailList": [],
+        "RoleDetailList": [],
+        "Policies": [],
+    }
+    with pytest.raises(AuthorizationDetailsError, match="truncated"):
+        convert_authorization_details(
+            [{"IsTruncated": True, **good_page}], name="truncated", account_id=ACCOUNT
+        )
+    with pytest.raises(AuthorizationDetailsError, match="truncated"):
+        convert_authorization_details(
+            [
+                {"IsTruncated": True, **good_page},
+                {"IsTruncated": True, **good_page},
+            ],
+            name="truncated",
+            account_id=ACCOUNT,
+        )
+    with pytest.raises(AuthorizationDetailsError, match="only JSON objects"):
+        convert_authorization_details(["not-an-object"], name="bad", account_id=ACCOUNT)
+    with pytest.raises(AuthorizationDetailsError, match="page 0"):
+        convert_authorization_details(
+            [{"UserDetailList": "nope"}], name="bad", account_id=ACCOUNT
+        )
 
 
 def test_account_id_detection_and_errors():

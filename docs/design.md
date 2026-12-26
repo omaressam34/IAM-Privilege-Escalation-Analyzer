@@ -1110,6 +1110,51 @@ list; the top-level `rule` field is the first edge's rule (for example scenario
 - `--fail-on-finding` exits with code 2 when `summary.findings > 0` (useful in
   CI). Invalid input (including malformed context arguments) exits with code 1.
 
+## Sanitization (`sanitize`)
+
+```bash
+python -m iam_pe sanitize <snapshot-or-export.json> [-o sanitized.json]
+    [--map-file local-sanitize-map.json]
+```
+
+`iam_pe.sanitize.sanitize_document(data)` accepts an
+`iam-pe.snapshot/v1` object, an AWS `get-account-authorization-details` object,
+or a JSON list of paginated export page objects. It returns
+`(sanitized_document, mapping_document)` without calling AWS. The optional
+mapping document has schema `iam-pe.sanitize-map/v1` and tabs
+`{"schema", "accounts", "names"}` mapping original identifiers to pseudonyms;
+it is written only when `--map-file PATH` is supplied and should never be
+committed.
+
+The pseudonymizer is deterministic and structure-preserving:
+
+- 12-digit account IDs are replaced digit-by-digit with a different 12-digit
+  value; non-numeric account fields such as `aws` are preserved.
+- IAM entity names (users, roles, groups, inline and managed policy names,
+  functions, instance profiles, and IAM paths) are replaced by same-length
+  strings using a fixed per-character substitution for upper-case letters,
+  lower-case letters, and digits. Punctuation, `/` path separators, `*`/`?`
+  wildcards, and `${...}` policy variables are preserved.
+- ARNs keep partition, service, region, account field position, resource type,
+  path structure, and wildcards; account IDs and resource names are mapped
+  consistently. S3/SQS/SNS resource names and IAM role/user/group/policy/
+  instance-profile paths are mapped per segment; service keywords such as
+  `role`, `policy`, `function`, or `instance` stay intact.
+
+A per-character substitution is used instead of independent hashes so that
+same-name references map identically across keys, policy documents, trust
+policies, and ARNs, and wildcard relationships remain semantically intact (a
+pattern such as `arn:aws:iam::<acct>:role/ci-*` still matches the sanitized
+name of role `ci-deploy`). Unknown string fields are scanned for ARNs and
+standalone 12-digit account IDs. This is pseudonymization, not anonymization:
+length and structure leak, and the mapping file can reverse it.
+
+Corpus round-trip tests sanitize every frozen scenario, reload the sanitized
+snapshot, and compare `analyze` verdict shapes (summary counts, rules, source/
+target kinds, actions, decisions) with the original. See
+[validation.md](validation.md) for the CloudGoat sandbox protocol and measured
+large-snapshot performance.
+
 ## AWS export import (`import` / `convert`)
 
 ```bash
@@ -1121,9 +1166,14 @@ python -m iam_pe import <export.json> [-o snapshot.json] [--name NAME]
 account_id=None)` converts the JSON returned by the offline AWS CLI command
 `aws iam get-account-authorization-details` into an `iam-pe.snapshot/v1`
 document and returns `(snapshot, warnings)`; malformed input raises
-`AuthorizationDetailsError`. The CLI prints warnings to stderr, writes the
-snapshot to stdout unless `-o PATH` is given, and exits 1 with `error:` on
-failure.
+`AuthorizationDetailsError`. `data` may be a single export object or a JSON
+list of paginated response objects; a list is merged in order before mapping,
+missing optional detail-list keys and empty lists are treated as empty, and a
+truncated export (`IsTruncated: true` on a single object or on the last page of
+a list) raises `AuthorizationDetailsError` with an explicit incomplete-export
+message. A non-last page may carry `IsTruncated: true` when the caller supplies
+the subsequent page(s). The CLI prints warnings to stderr, writes the snapshot
+to stdout unless `-o PATH` is given, and exits 1 with `error:` on failure.
 
 Mapping:
 
@@ -1160,10 +1210,11 @@ Warnings (non-fatal):
   `Policies` are skipped with a warning;
 - a group referenced by a user but missing from `GroupDetailList` gets an empty
   stub group plus a warning;
-- `IsTruncated: true` produces an incomplete-export warning; malformed or
-  duplicate instance-profile entries are skipped with warnings;
+- malformed or duplicate instance-profile entries are skipped with warnings;
 - `DefaultVersionId` disagreeing with `IsDefaultVersion` produces a warning
-  and uses `DefaultVersionId`.
+  and uses `DefaultVersionId`;
+- a truncated export is not a warning: it is an error, because analyzing an
+  incomplete account can miss principals or policies.
 
 ## Trust / external exposure analysis (`trust` command)
 

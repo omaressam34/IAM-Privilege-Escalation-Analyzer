@@ -9,3 +9,8 @@ benchmark/venvs/
 benchmark/.work/
 build/
 dist/
+# Local sanitize mapping files contain original identifiers: never commit them.
+.iam-pe-map.json
+*-sanitize-map.json
+sanitize-map.json
+local-sanitize-map.json

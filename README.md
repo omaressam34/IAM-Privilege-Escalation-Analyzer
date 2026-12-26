@@ -24,8 +24,9 @@ API calls, no exploitation.
 - **20 escalation rules.** Covers `iam:PassRole` chains, credential takeover,
   policy and trust modification, group membership, and permissions boundaries.
 - **More than path finding.** Includes condition-context evaluation, per-role
-  trust-exposure analysis, an offline AWS export importer, JSON/Mermaid output,
-  and CI-friendly exit codes.
+  trust-exposure analysis, deterministic snapshot/export sanitization, an
+  offline AWS export importer with paginated-export support, JSON/Mermaid
+  output, and CI-friendly exit codes.
 - **Validated and transparent.** A frozen 148-scenario corpus and 566 tests
   back the implementation; an offline benchmark against Cloudsplaining and
   PMapper is published scenario by scenario.
@@ -82,7 +83,23 @@ python -m iam_pe import account-export.json -o snapshot.json
 ```
 
 `convert` is an alias for `import`. The command never calls AWS; warnings for
-data missing from the export are printed to stderr.
+data missing from the export are printed to stderr. The input may be a single
+`get-account-authorization-details` object or a JSON list of paginated response
+objects; incomplete exports (`IsTruncated: true`) are rejected with a clear
+error. Missing optional lists and empty lists are accepted.
+
+### Sanitize before sharing
+
+```bash
+python -m iam_pe sanitize snapshot-or-export.json -o sanitized.json \
+  --map-file local-sanitize-map.json
+```
+
+Pseudonymizes account IDs, user/role/group/policy names, and ARNs
+deterministically while preserving structure, IAM paths, and wildcard matching.
+The same input name maps to the same pseudonym everywhere, including policy and
+trust documents. The optional map file contains the original identifiers: keep
+it local and never commit it.
 
 ### Inspect rules
 
@@ -147,6 +164,7 @@ not run; no claim is made about its findings on the corpus.
 
 - [Complete guide](docs/guide.md) — detailed usage, rule semantics, importer, trust analysis, full corpus, benchmark, limitations, and project layout.
 - [Design and evaluation semantics](docs/design.md)
+- [Validation protocol and measured performance](docs/validation.md)
 - [Benchmark results](benchmark/results.md) and [benchmark methodology](benchmark/README.md)
 - [Corpus index](corpus/INDEX.md) and [frozen-label changelog](corpus/CHANGELOG.md)
 - [Trust / external exposure reference](docs/design.md#trust--external-exposure-analysis-trust-command)
@@ -155,6 +173,7 @@ not run; no claim is made about its findings on the corpus.
 
 - Static single-account snapshot analysis; no AWS credentials, API calls, or exploitation.
 - SCPs, session policies, and resource-based policies beyond trust policies are not modeled. Cross-account trust exposure is reported by `trust`, not as an `analyze` edge.
+- Sanitization is pseudonymization, not anonymization: it preserves structure and name lengths for semantic fidelity, and the optional mapping file can restore originals. Never commit the mapping file.
 - The condition engine supports the documented operator set; unsupported or unresolvable conditions remain `UNKNOWN`. `trust` classifies conditions structurally and does not use the CLI context.
 - Some rules model only admin-equivalent targets, wildcard resource probes, or synthetic post-states. See the [complete guide](docs/guide.md#limitations-of-the-current-slice) for per-rule limitations.
 

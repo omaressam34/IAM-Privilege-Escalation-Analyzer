@@ -14,6 +14,7 @@ from .context import ContextError, build_context
 from .loader import SnapshotError, load_snapshot
 from .report import render_json, render_mermaid, render_text
 from .rules import RULES
+from .sanitize import SanitizeError, sanitize_document
 from .trust import analyze_trust, render_trust_json, render_trust_text
 
 
@@ -75,6 +76,23 @@ def build_parser() -> argparse.ArgumentParser:
     importer.add_argument("--account-id", help="12-digit AWS account ID (default: from ARNs)")
     importer.add_argument(
         "--region", default="us-east-1", help="region for region-scoped ARNs (default: us-east-1)"
+    )
+
+    sanitizer = subparsers.add_parser(
+        "sanitize",
+        help="deterministically pseudonymize identifiers in a snapshot or AWS export",
+    )
+    sanitizer.add_argument(
+        "input",
+        help="snapshot or AWS get-account-authorization-details JSON (object or list of pages)",
+    )
+    sanitizer.add_argument(
+        "-o", "--output", metavar="PATH", help="write sanitized JSON to PATH (default: stdout)"
+    )
+    sanitizer.add_argument(
+        "--map-file",
+        metavar="PATH",
+        help="write the local original-to-pseudonym mapping JSON (never commit this file)",
     )
 
     subparsers.add_parser("list-rules", help="list implemented escalation rules")
@@ -151,6 +169,47 @@ def _cmd_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sanitize(args: argparse.Namespace) -> int:
+    try:
+        data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    except OSError as exc:
+        print(f"error: {args.input}: {exc}", file=sys.stderr)
+        return 1
+    except json.JSONDecodeError as exc:
+        print(f"error: {args.input}: invalid JSON: {exc}", file=sys.stderr)
+        return 1
+
+    try:
+        sanitized, mapping = sanitize_document(data)
+    except SanitizeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    rendered = json.dumps(sanitized, indent=2) + "\n"
+    if args.output:
+        try:
+            Path(args.output).write_text(rendered, encoding="utf-8")
+        except OSError as exc:
+            print(f"error: {args.output}: {exc}", file=sys.stderr)
+            return 1
+    else:
+        sys.stdout.write(rendered)
+
+    if args.map_file:
+        try:
+            Path(args.map_file).write_text(
+                json.dumps(mapping, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+        except OSError as exc:
+            print(f"error: {args.map_file}: {exc}", file=sys.stderr)
+            return 1
+        print(
+            "warning: mapping file contains original identifiers; keep it local and never commit it",
+            file=sys.stderr,
+        )
+    return 0
+
+
 def _cmd_list_rules() -> int:
     for rule in RULES:
         print(f"{rule.id}  [{rule.severity}]  {rule.title}")
@@ -166,6 +225,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_trust(args)
     if args.command in ("import", "convert"):
         return _cmd_import(args)
+    if args.command == "sanitize":
+        return _cmd_sanitize(args)
     if args.command == "list-rules":
         return _cmd_list_rules()
     parser.error(f"unknown command: {args.command}")

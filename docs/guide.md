@@ -11,6 +11,7 @@ layout. For the project overview and quick start, see the [README](../README.md)
 - [Example](#example)
 - [How it works](#how-it-works)
 - [Importing an AWS export](#importing-an-aws-export-import--convert)
+- [Sanitizing snapshots and exports](#sanitizing-snapshots-and-exports-sanitize)
 - [Trust / external exposure](#trust--external-exposure-trust)
 - [Corpus](#corpus)
 - [Benchmark results](#benchmark-results)
@@ -43,6 +44,7 @@ python -m iam_pe trust <snapshot.json> --format json        # iam-pe.trust.repor
 python -m iam_pe trust <snapshot.json> --fail-on-external   # exit code 2 on external exposure
 
 python -m iam_pe import account-export.json -o snapshot.json  # AWS export -> snapshot
+python -m iam_pe sanitize account-export.json -o sanitized.json --map-file local-map.json
 ```
 
 Context values are optional. `--context KEY=VALUE` may be repeated (repeating a
@@ -335,11 +337,51 @@ snapshot still writes unless the input is invalid):
   `PE-UPDATE-FUNCTION-CODE` and trigger modeling cannot run on imported data.
 - Missing attachments/boundaries referenced by ARN but absent from `Policies`
   are skipped with a warning; a group referenced by a user but missing from
-  `GroupDetailList` becomes an empty stub group with a warning;
-  `IsTruncated: true` produces an incomplete-export warning.
+  `GroupDetailList` becomes an empty stub group with a warning.
 - `instance_profiles` is always emitted (possibly `{}`), so `PE-PASSROLE-EC2`
   applies strict profile checks: a role without a profile needs
   `iam:CreateInstanceProfile` + `iam:AddRoleToInstanceProfile`.
+
+The importer also accepts a JSON **list** of paginated
+`get-account-authorization-details` response objects and merges their detail
+lists in order. Missing optional list keys and empty lists are treated as empty.
+An incomplete export is rejected with a clear error: `IsTruncated: true` on a
+single object, or on the last page of a list, exits 1 instead of silently
+producing a partial snapshot. If a multi-page export is truncated, fetch the
+remaining page(s) with the AWS CLI `--marker` option and include all pages.
+
+## Sanitizing snapshots and exports (`sanitize`)
+
+```bash
+python -m iam_pe sanitize <input.json> -o sanitized.json \
+  [--map-file local-sanitize-map.json]
+```
+
+`sanitize` accepts either an `iam-pe.snapshot/v1` snapshot or an offline AWS
+`get-account-authorization-details` export (a single object or a list of
+paginated pages) and writes the same shape with pseudonymized identifiers. It
+replaces 12-digit account IDs and user/role/group/policy/function/instance-profile
+names deterministically, including references inside inline policies, managed
+policy versions, boundary documents, and trust policies. ARNs preserve their
+partition, service, region, account field position, resource type, path
+separators, and wildcard characters.
+
+The mapping is a fixed per-character substitution for letters and digits. This
+keeps the same input name mapped to the same output name everywhere and
+preserves IAM wildcard semantics (for example `role/ci-*` continues to match
+the pseudonymized name of `ci-deploy`). Policy variables such as
+`${aws:username}` are left unchanged. Sanitization is pseudonymization, not
+anonymization: name lengths and structural relationships remain visible, and
+the optional map file can restore the original identifiers.
+
+`--map-file PATH` writes a local JSON mapping of account IDs and names to their
+pseudonyms. Keep that file local and **never commit it**; the CLI prints a
+warning when it writes one. If `-o` is omitted, sanitized JSON goes to stdout.
+
+Corpus round-trip tests sanitize all 148 frozen scenarios and verify that
+`analyze` verdicts are identical before and after. See
+[validation.md](validation.md) for the CloudGoat sandbox protocol, empty
+validation results tables, and measured large-snapshot performance.
 
 ## Trust / external exposure (`trust`)
 
@@ -797,6 +839,7 @@ src/iam_pe/            package (runtime: standard library only)
   conditions.py        condition evaluation (three-valued operators and modifiers)
   context.py           CLI condition-context parsing (--context / --context-file)
   trust.py             trust / external-exposure classification and report
+  sanitize.py          deterministic snapshot/export pseudonymization
   aws_import.py        offline AWS authorization-details export -> snapshot
   targets.py           admin-equivalent definition
   graph.py             edge types and BFS path search
@@ -811,8 +854,10 @@ src/iam_pe/            package (runtime: standard library only)
   report.py            text / JSON / Mermaid renderers
   analyzer.py          snapshot -> report pipeline
   cli.py               command-line interface
+scripts/               large-snapshot generator and analyze measurement helper
 corpus/                labeled offline scenarios (ground truth)
 benchmark/             offline benchmark harness, raw outputs and results
 docs/design.md         design, semantics, methodology, roadmap
+docs/validation.md     CloudGoat validation protocol, result tables, measured performance
 tests/                 unit, CLI and corpus tests
 ```
